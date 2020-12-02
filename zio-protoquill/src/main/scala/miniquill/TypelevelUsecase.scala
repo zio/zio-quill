@@ -8,8 +8,6 @@ object TypelevelUsecase {
 
   import io.getquill._
   case class Address(street: String, zip: Int, fk: Int) extends Embedded //helloooo
-  given Embedable[Address] //hello
-  case class Person(id: Int, name: String, age: Int, addr: Address, middleName: String, lastName: String)
   val ctx = new MirrorContext(MirrorSqlDialect, Literal)
   import ctx._
 
@@ -48,15 +46,16 @@ object TypelevelUsecase {
 
   inline def path[F, T](using inline path: Path[F, T]): path.Out = path.get
   
-  // inline def q1 = quote { path[User, Role].filter(so => so._1.symbol == "MSFT") }
-  // println( run(q1) )
+  inline def q1 = quote { path[User, Role].filter(so => so._2.name == "Drinker") }
 
   //inline def q1 = quote { path[User, Permission].filter(urp => urp._2.name == "GuiUser" && urp._1.name == "Joe") }
   //inline def q1 = quote { path[User, Permission].filter { case (u,r,p) => u.name == "GuiUser" && r.name == "Joe" } }
 
-  inline def q1 = quote { path[User, Permission].filter((u,r,p) => u.name == "GuiUser" && r.name == "Joe") }
-  println( run(q1).string(true) )
+  inline def q2 = quote { path[User, Permission].filter((u,r,p) => u.name == "GuiUser" && r.name == "Joe") }
+  println( run(q2).string(true) )
 
   def main(args: Array[String]): Unit = {
+    println( run(q1) )
+    println( run(q2).string(true) )
   }
 }
