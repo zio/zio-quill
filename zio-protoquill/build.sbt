@@ -353,7 +353,6 @@ lazy val basicSettings = Seq(
   //   //Tests.Argument(TestFrameworks.ScalaTest, "-u", "junits")
   //   //Tests.Argument(TestFrameworks.ScalaTest, "-h", "testresults")
   // ),
-  usePipelining := true,
   scalacOptions ++= Seq(
     "-language:implicitConversions", "-explain",
     // See https://docs.scala-lang.org/scala3/guides/migration/tooling-syntax-rewriting.html
