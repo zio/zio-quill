@@ -114,6 +114,9 @@ trait SqlIdiom extends Idiom {
   ): (Ast, Statement, ExecutionType) =
     doTranslate(ast, true, topLevelQuat, executionType, idiomContext)
 
+  override def rawQueryColumns(normalizedAst: Ast)(implicit naming: NamingStrategy): Option[List[String]] =
+    RawQueryColumns(normalizedAst, naming)
+
   def defaultTokenizer(implicit naming: NamingStrategy, idiomContext: IdiomContext): Tokenizer[Ast] =
     new Tokenizer[Ast] {
       private val stableTokenizer = astTokenizer(this, naming, idiomContext)
