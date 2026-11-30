@@ -3,24 +3,138 @@ import com.jsuereth.sbtpgp.PgpKeys.publishSigned
 
 import scala.collection.immutable.ListSet
 
+import zio.sbt.ZioSbtCiPlugin.{releaseJobs, CacheDependencies, Checkout, SetupJava, SetupSBT}
+import zio.sbt.githubactions.{Condition, Job, Step, Strategy}
+
 Global / onChangedBuildSource := ReloadOnSourceChanges
 
 inThisBuild(
   List(
-    organization := "io.getquill",
+    organization := "dev.zio",
     homepage     := Some(url("https://zio.dev/zio-quill")),
     licenses     := List(("Apache License 2.0", url("http://www.apache.org/licenses/LICENSE-2.0"))),
-    developers := List(
+    developers   := List(
       Developer("fwbrasil", "Flavio W. Brasil", "", url("https://github.com/fwbrasil")),
       Developer("deusaquilus", "Alexander Ioffe", "", url("https://github.com/deusaquilus"))
     ),
     scmInfo := Some(
       ScmInfo(url("https://github.com/zio/zio-quill"), "git:git@github.com:zio/zio-quill.git")
     ),
+    publishTo := {
+      val centralSnapshots = "https://central.sonatype.com/repository/maven-snapshots/"
+      if (isSnapshot.value) Some("central-snapshots" at centralSnapshots)
+      else localStaging.value
+    },
     scalafmtCheck     := true,
     scalafmtSbtCheck  := true,
     scalafmtOnCompile := !insideCI.value
-  )
+  ) ++ ciSettings
+)
+
+lazy val ciSettings: Seq[Setting[?]] = Seq(
+  ciEnabledBranches := Seq("master"),
+  // See:
+  //  - https://stackoverflow.com/a/73708006
+  //  - https://stackoverflow.com/questions/73465937/apache-spark-3-3-0-breaks-on-java-17-with-cannot-access-class-sun-nio-ch-direct
+  ciWorkflowEnv := Map(
+    "JDK_JAVA_OPTIONS" -> "-Xms6G -Xmx6G -XX:+UseG1GC --add-exports java.base/sun.nio.ch=ALL-UNNAMED"
+  ),
+  ciLintJobs := Def.setting {
+    Seq(
+      Job(
+        id = "lint",
+        name = "Lint",
+        steps = Seq(Checkout.value, SetupJava("17"), SetupSBT, CacheDependencies) ++
+          ciCheckGithubWorkflowSteps.value ++
+          Seq(Step.SingleStep(name = "Check scalafmt", run = Some("sbt --no-colors scalafmtCheckAll")))
+      )
+    )
+  }.value,
+  // Tests run as part of the build via `build/build.sh`, so there are no separate test jobs
+  ciTestJobs := Seq.empty,
+  // The pull-request-only `docs` job must not be part of the `ci` aggregate: it is skipped on pushes and releases, and
+  // a skipped job anywhere in the chain makes the `release` job (which needs `ci`) skip as well.
+  ciPullRequestApprovalJobs := Seq("lint", "build"),
+  ciBuildJobs               := Def.setting {
+    Seq(
+      Job(
+        id = "build",
+        name = "Build ${{ matrix.build }}",
+        // Each entry is "<scala version> <module>". For Scala 3 only the `base` modules are built; for
+        // the other Scala versions `base` is already covered by the 3.x build.
+        strategy = Some(
+          Strategy(
+            matrix = Map(
+              "build" -> ("3.x base" :: List("db", "codegen", "bigdata").map(module => s"2.13.x $module"))
+            ),
+            failFast = false
+          )
+        ),
+        steps = Seq(
+          Checkout.value,
+          SetupJava("17"),
+          SetupSBT,
+          CacheDependencies,
+          Step.SingleStep(
+            name = "Build modules",
+            run = Some(
+              """read -r SCALA_VERSION MODULE <<< "${{ matrix.build }}"
+                |export SCALA_VERSION
+                |echo "SCALA_VERSION='$SCALA_VERSION'"
+                |./build/build.sh "$MODULE"""".stripMargin
+            ),
+            env = Map(
+              "POSTGRES_PASSWORD" -> "postgres",
+              "MYSQL_PASSWORD"    -> "root"
+            )
+          )
+        )
+      ),
+      // Replaces the former `site.yml` pull request check: the README must be up to date and the website must build.
+      // `rm -rf website` is needed because `docs/checkReadme` runs mdoc, which creates `website/docs`, and
+      // `installWebsite` skips scaffolding when the website directory already exists.
+      Job(
+        id = "docs",
+        name = "Docs",
+        condition = Some(Condition.Expression("github.event_name == 'pull_request'")),
+        steps = Seq(
+          Checkout.value,
+          SetupJava("17"),
+          SetupSBT,
+          CacheDependencies,
+          Step.SingleStep(name = "Check if the README file is up to date", run = Some("sbt --no-colors docs/checkReadme")),
+          Step.SingleStep(
+            name = "Check website build process",
+            run = Some("rm -rf website; sbt --no-colors docs/clean; sbt --no-colors docs/buildWebsite")
+          )
+        )
+      )
+    )
+  }.value,
+  // By default sbt-ci-release uses `+publishSigned` / `+publish`, which publishes for all configured Scala
+  // versions; Quill publishes one Scala version at a time instead.
+  ciReleaseJobs := Def.setting {
+    releaseJobs.value.map { job =>
+      job.withSteps(
+        (job.steps.init :+ Step.SingleStep(
+          name = "Release",
+          run = Some(
+            Seq("2.13.x", "3.x")
+              .map(v => s"sbt --no-colors ++$v -Dquill.scala.version=$v -Dquill.macro.log=false ci-release")
+              .mkString("\n")
+          ),
+          env = Map(
+            "CI_RELEASE"          -> "publishSigned",
+            "CI_SNAPSHOT_RELEASE" -> "publish",
+            "PGP_PASSPHRASE"      -> "${{ secrets.PGP_PASSPHRASE }}",
+            "PGP_SECRET"          -> "${{ secrets.PGP_SECRET }}",
+            "SONATYPE_PASSWORD"   -> "${{ secrets.SONATYPE_PASSWORD }}",
+            "SONATYPE_USERNAME"   -> "${{ secrets.SONATYPE_USERNAME }}"
+          )
+        )) *
+      )
+    }
+  }.value
 )
 
 val CodegenTag = Tags.Tag("CodegenTag")
@@ -88,13 +202,13 @@ def isScala2 = {
 }
 
 lazy val filteredModules = {
-  val modulesStr = sys.props.get("modules")
+  val modulesStr    = sys.props.get("modules")
   val moduleStrings =
     ListSet(
       modulesStr
         .getOrElse("nocodegen")
         .split(",")
-        .map(_.trim): _*
+        .map(_.trim) *
     )
 
   println(s"SBT =:> Matching Modules ${moduleStrings} from argument value: '${modulesStr}''")
@@ -130,7 +244,7 @@ lazy val filteredModules = {
     val modules =
       moduleStrings
         .map(matchModules)
-        .flatMap(seq => ListSet(seq: _*))
+        .flatMap(seq => ListSet(seq *))
 
     if (isScala213) {
       println("SBT =:> Compiling 2.13 Modules Only")
@@ -149,7 +263,7 @@ lazy val filteredModules = {
 
 lazy val `quill` =
   (project in file("."))
-    .settings(commonSettings: _*)
+    .settings(commonSettings *)
     .settings(
       publishArtifact      := false,
       publish / skip       := true,
@@ -157,15 +271,15 @@ lazy val `quill` =
       publishSigned / skip := true,
       crossScalaVersions   := Nil // https://www.scala-sbt.org/1.x/docs/Cross-Build.html#Cross+building+a+project+statefully
     )
-    .aggregate(filteredModules.map(_.project).toSeq: _*)
+    .aggregate(filteredModules.map(_.project).toSeq *)
 
 lazy val `quill-util` =
   (project in file("quill-util"))
-    .settings(commonSettings: _*)
+    .settings(commonSettings *)
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq(
-        ("org.scalameta" %% "scalafmt-core" % "3.9.4")
+        ("org.scalameta" %% "scalafmt-core" % "3.9.10")
           .excludeAll(
             ({
               if (isScala3)
@@ -177,7 +291,7 @@ lazy val `quill-util` =
                 )
               else
                 Seq.empty
-            }): _*
+            }) *
           )
           .cross(CrossVersion.for3Use2_13)
       ) ++ {
@@ -197,30 +311,30 @@ lazy val `quill-util` =
 
 lazy val `quill-engine` =
   project
-    .settings(commonSettings: _*)
+    .settings(commonSettings *)
     .settings(
       libraryDependencies ++= Seq(
-        "com.typesafe"                  % "config"        % "1.4.4",
-        "com.typesafe.scala-logging"   %% "scala-logging" % "3.9.5",
+        "com.typesafe"                  % "config"        % "1.4.10",
+        "com.typesafe.scala-logging"   %% "scala-logging" % "3.9.6",
         ("com.github.takayahilton"     %% "sql-formatter" % "1.2.1").cross(CrossVersion.for3Use2_13),
         "io.suzaku"                    %% "boopickle"     % "1.5.0",
-        "com.lihaoyi"                  %% "pprint"        % "0.9.3",
-        "com.github.ben-manes.caffeine" % "caffeine"      % "3.2.2"
+        "com.lihaoyi"                  %% "pprint"        % "0.9.6",
+        "com.github.ben-manes.caffeine" % "caffeine"      % "3.3.1"
       ),
-      coverageExcludedPackages := "<empty>;.*AstPrinter;.*Using;io.getquill.Model;io.getquill.ScalarTag;io.getquill.QuotationTag"
+      coverageExcludedPackages := "<empty>;.*AstPrinter;.*Using;zio.quill.Model;zio.quill.ScalarTag;zio.quill.QuotationTag"
     )
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-core` =
   project
-    .settings(commonSettings: _*)
+    .settings(commonSettings *)
     .settings(
       libraryDependencies ++= Seq(
-        "com.typesafe"                % "config"        % "1.4.4",
-        "dev.zio"                    %% "zio-logging"   % "2.5.1",
+        "com.typesafe"                % "config"        % "1.4.10",
+        "dev.zio"                    %% "zio-logging"   % "2.5.5",
         "dev.zio"                    %% "zio"           % Version.zio,
         "dev.zio"                    %% "zio-streams"   % Version.zio,
-        "com.typesafe.scala-logging" %% "scala-logging" % "3.9.5"
+        "com.typesafe.scala-logging" %% "scala-logging" % "3.9.6"
       ),
       Test / fork := true
     )
@@ -229,7 +343,7 @@ lazy val `quill-core` =
 
 lazy val `quill-sql` =
   project
-    .settings(commonSettings: _*)
+    .settings(commonSettings *)
     .dependsOn(
       `quill-engine` % "compile->compile",
       `quill-core`   % "compile->compile"
@@ -238,8 +352,8 @@ lazy val `quill-sql` =
 
 lazy val `quill-sql-test` =
   project
-    .settings(commonSettings: _*)
-    .settings(noPublishSettings: _*)
+    .settings(commonSettings *)
+    .settings(noPublishSettings *)
     .dependsOn(
       `quill-sql`,
       `quill-core`     % "test->test",
@@ -249,13 +363,13 @@ lazy val `quill-sql-test` =
 
 lazy val `quill-codegen` =
   (project in file("quill-codegen"))
-    .settings(commonSettings: _*)
+    .settings(commonSettings *)
     .dependsOn(`quill-core` % "compile->compile;test->test")
 
 lazy val `quill-codegen-jdbc` =
   (project in file("quill-codegen-jdbc"))
-    .settings(commonSettings: _*)
-    .settings(jdbcTestingLibraries: _*)
+    .settings(commonSettings *)
+    .settings(jdbcTestingLibraries *)
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq(
@@ -267,7 +381,7 @@ lazy val `quill-codegen-jdbc` =
 
 //lazy val `quill-codegen-tests` =
 //  (project in file("quill-codegen-tests"))
-//    .settings(commonSettings: _*)
+//    .settings(commonSettings*)
 //    .settings(
 //      publish / skip                         := true,
 //      libraryDependencies += "org.scala-lang" % "scala-compiler" % scalaVersion.value % Test,
@@ -289,7 +403,7 @@ lazy val `quill-codegen-jdbc` =
 //        val dbs     = Seq("testH2DB", "testMysqlDB", "testPostgresDB", "testSqliteDB", "testSqlServerDB", "testOracleDB")
 //        println(s"Running code generation for DBs: ${dbs.mkString(", ")}")
 //        r.run(
-//          "io.getquill.codegen.integration.CodegenTestCaseRunner",
+//          "zio.quill.codegen.integration.CodegenTestCaseRunner",
 //          classPath,
 //          fileDir.getAbsolutePath +: dbs,
 //          s
@@ -311,8 +425,8 @@ val debugMacro =
 
 lazy val `quill-jdbc` =
   (project in file("quill-jdbc"))
-    .settings(commonSettings: _*)
-    .settings(jdbcTestingSettings: _*)
+    .settings(commonSettings *)
+    .settings(jdbcTestingSettings *)
     .dependsOn(
       `quill-sql`      % "compile->compile",
       `quill-core`     % "test->test",
@@ -322,9 +436,9 @@ lazy val `quill-jdbc` =
 
 lazy val `quill-jdbc-test-h2` =
   (project in file("quill-jdbc-test-h2"))
-    .settings(commonSettings: _*)
-    .settings(jdbcTestingSettings: _*)
-    .settings(noPublishSettings: _*)
+    .settings(commonSettings *)
+    .settings(jdbcTestingSettings *)
+    .settings(noPublishSettings *)
     .dependsOn(
       `quill-jdbc`     % "compile->compile;test->test",
       `quill-test-kit` % "test->test"
@@ -333,9 +447,9 @@ lazy val `quill-jdbc-test-h2` =
 
 lazy val `quill-jdbc-test-mysql` =
   (project in file("quill-jdbc-test-mysql"))
-    .settings(commonSettings: _*)
-    .settings(jdbcTestingSettings: _*)
-    .settings(noPublishSettings: _*)
+    .settings(commonSettings *)
+    .settings(jdbcTestingSettings *)
+    .settings(noPublishSettings *)
     .dependsOn(
       `quill-jdbc`     % "compile->compile;test->test",
       `quill-test-kit` % "test->test"
@@ -344,9 +458,9 @@ lazy val `quill-jdbc-test-mysql` =
 
 lazy val `quill-jdbc-test-oracle` =
   (project in file("quill-jdbc-test-oracle"))
-    .settings(commonSettings: _*)
-    .settings(jdbcTestingSettings: _*)
-    .settings(noPublishSettings: _*)
+    .settings(commonSettings *)
+    .settings(jdbcTestingSettings *)
+    .settings(noPublishSettings *)
     .dependsOn(
       `quill-jdbc`     % "compile->compile;test->test",
       `quill-test-kit` % "test->test"
@@ -355,9 +469,9 @@ lazy val `quill-jdbc-test-oracle` =
 
 lazy val `quill-jdbc-test-postgres` =
   (project in file("quill-jdbc-test-postgres"))
-    .settings(commonSettings: _*)
-    .settings(jdbcTestingSettings: _*)
-    .settings(noPublishSettings: _*)
+    .settings(commonSettings *)
+    .settings(jdbcTestingSettings *)
+    .settings(noPublishSettings *)
     .dependsOn(
       `quill-jdbc`     % "compile->compile;test->test",
       `quill-test-kit` % "test->test"
@@ -366,9 +480,9 @@ lazy val `quill-jdbc-test-postgres` =
 
 lazy val `quill-jdbc-test-sqlite` =
   (project in file("quill-jdbc-test-sqlite"))
-    .settings(commonSettings: _*)
-    .settings(jdbcTestingSettings: _*)
-    .settings(noPublishSettings: _*)
+    .settings(commonSettings *)
+    .settings(jdbcTestingSettings *)
+    .settings(noPublishSettings *)
     .dependsOn(
       `quill-jdbc`     % "compile->compile;test->test",
       `quill-test-kit` % "test->test"
@@ -377,9 +491,9 @@ lazy val `quill-jdbc-test-sqlite` =
 
 lazy val `quill-jdbc-test-sqlserver` =
   (project in file("quill-jdbc-test-sqlserver"))
-    .settings(commonSettings: _*)
-    .settings(jdbcTestingSettings: _*)
-    .settings(noPublishSettings: _*)
+    .settings(commonSettings *)
+    .settings(jdbcTestingSettings *)
+    .settings(noPublishSettings *)
     .dependsOn(
       `quill-jdbc`     % "compile->compile;test->test",
       `quill-test-kit` % "test->test"
@@ -389,12 +503,12 @@ lazy val `quill-jdbc-test-sqlserver` =
 ThisBuild / libraryDependencySchemes += "org.typelevel" %% "cats-effect" % "always"
 lazy val `quill-doobie` =
   (project in file("quill-doobie"))
-    .settings(commonSettings: _*)
-    .settings(jdbcTestingSettings: _*)
+    .settings(commonSettings *)
+    .settings(jdbcTestingSettings *)
     .settings(
       libraryDependencies ++= Seq(
-        "org.tpolecat" %% "doobie-core"     % "1.0.0-RC9",
-        "org.tpolecat" %% "doobie-postgres" % "1.0.0-RC9" % Test
+        "org.typelevel" %% "doobie-core"     % "1.0.0-RC14",
+        "org.typelevel" %% "doobie-postgres" % "1.0.0-RC14" % Test
       )
     )
     .dependsOn(
@@ -405,7 +519,7 @@ lazy val `quill-doobie` =
 
 lazy val `quill-zio` =
   (project in file("quill-zio"))
-    .settings(commonSettings: _*)
+    .settings(commonSettings *)
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq(
@@ -418,15 +532,15 @@ lazy val `quill-zio` =
 
 lazy val `quill-jdbc-zio` =
   (project in file("quill-jdbc-zio"))
-    .settings(commonSettings: _*)
-    .settings(jdbcTestingSettings: _*)
+    .settings(commonSettings *)
+    .settings(jdbcTestingSettings *)
     .settings(
       libraryDependencies ++= Seq(
         // Needed for PGObject in JsonExtensions but not necessary if user is not using postgres
-        "org.postgresql" % "postgresql" % "42.7.7" % "provided",
-        "dev.zio"       %% "zio-json"   % "0.7.44"
+        "org.postgresql" % "postgresql" % "42.7.15" % "provided",
+        "dev.zio"       %% "zio-json"   % "1.1.3"
       ),
-      Test / testGrouping := {
+      Test / testGrouping := Def.uncached {
         (Test / definedTests).value map { test =>
           if (test.name endsWith "IntegrationSpec")
             Tests.Group(
@@ -452,7 +566,7 @@ lazy val `quill-jdbc-zio` =
 
 lazy val `quill-spark` =
   (project in file("quill-spark"))
-    .settings(commonNoLogSettings: _*)
+    .settings(commonNoLogSettings *)
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq("org.apache.spark" %% "spark-sql" % "3.4.0"),
@@ -467,7 +581,7 @@ lazy val `quill-spark` =
 
 lazy val `quill-cassandra` =
   (project in file("quill-cassandra"))
-    .settings(commonSettings: _*)
+    .settings(commonSettings *)
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq(
@@ -480,7 +594,7 @@ lazy val `quill-cassandra` =
 
 lazy val `quill-cassandra-zio` =
   (project in file("quill-cassandra-zio"))
-    .settings(commonSettings: _*)
+    .settings(commonSettings *)
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq(
@@ -492,14 +606,17 @@ lazy val `quill-cassandra-zio` =
     .dependsOn(`quill-zio` % "compile->compile;test->test")
     .enablePlugins(MimaPlugin)
 
+val pekkoVersion = "1.7.1"
+
 lazy val `quill-cassandra-pekko` =
   (project in file("quill-cassandra-pekko"))
-    .settings(commonSettings: _*)
+    .settings(commonSettings *)
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq(
-        "org.apache.pekko" %% "pekko-connectors-cassandra" % "1.0.2",
-        "org.apache.pekko" %% "pekko-testkit"              % "1.0.2" % Test
+        "org.apache.pekko" %% "pekko-connectors-cassandra" % "1.3.0",
+        "org.apache.pekko" %% "pekko-stream"               % pekkoVersion,
+        "org.apache.pekko" %% "pekko-testkit"              % pekkoVersion % Test
       )
     )
     .dependsOn(`quill-cassandra` % "compile->compile;test->test")
@@ -507,11 +624,11 @@ lazy val `quill-cassandra-pekko` =
 
 lazy val `quill-orientdb` =
   (project in file("quill-orientdb"))
-    .settings(commonSettings: _*)
+    .settings(commonSettings *)
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq(
-        "com.orientechnologies" % "orientdb-graphdb" % "3.2.42"
+        "com.orientechnologies" % "orientdb-graphdb" % "3.2.58"
       )
     )
     .dependsOn(
@@ -522,8 +639,8 @@ lazy val `quill-orientdb` =
 
 lazy val `quill-test-kit` =
   (project in file("quill-test-kit"))
-    .settings(commonSettings: _*)
-    .settings(noPublishSettings: _*)
+    .settings(commonSettings *)
+    .settings(noPublishSettings *)
     .dependsOn(
       `quill-sql`,
       `quill-core` % "test->test"
@@ -532,11 +649,11 @@ lazy val `quill-test-kit` =
 
 lazy val jdbcTestingLibraries = Seq(
   libraryDependencies ++= Seq(
-    "com.zaxxer"              % "HikariCP"                % "6.3.1" exclude ("org.slf4j", "*"),
-    "com.mysql"               % "mysql-connector-j"       % "9.4.0"       % Test,
-    "com.h2database"          % "h2"                      % "2.3.232"     % Test,
-    "org.postgresql"          % "postgresql"              % "42.7.7"      % Test,
-    "org.xerial"              % "sqlite-jdbc"             % "3.50.3.0"    % Test,
+    "com.zaxxer"              % "HikariCP"                % "7.1.0" exclude ("org.slf4j", "*"),
+    "com.mysql"               % "mysql-connector-j"       % "26.10.0"     % Test,
+    "com.h2database"          % "h2"                      % "2.5.252"     % Test,
+    "org.postgresql"          % "postgresql"              % "42.7.15"     % Test,
+    "org.xerial"              % "sqlite-jdbc"             % "3.54.1.0"    % Test,
     "com.microsoft.sqlserver" % "mssql-jdbc"              % "7.4.1.jre11" % Test,
     "com.oracle.ojdbc"        % "ojdbc8"                  % "19.3.0.0"    % Test,
     "org.mockito"            %% "mockito-scala-scalatest" % "1.17.14"     % Test
@@ -573,17 +690,17 @@ def excludePaths(paths: Seq[String]) = {
         def keepFilter(path: String) = {
           val keep =
             path.matches(regex) ||
-              path.contains("io/getquill/context/sql/base") ||
-              path.contains("io/getquill/context/sql/ProductSpec") ||
+              path.contains("zio/quill/context/sql/base") ||
+              path.contains("zio/quill/context/sql/ProductSpec") ||
               path.contains("TestContext") ||
               path.contains("package.scala") ||
               path.contains("oracle.scala") ||
-              path.contains("io/getquill/UpperCaseNonDefault") ||
-              path.contains("io/getquill/base") ||
-              path.contains("io/getquill/TestEntities") ||
-              path.contains("io/getquill/context/sql/TestEncoders") ||
-              path.contains("io/getquill/context/sql/TestDecoders") ||
-              path.contains("io/getquill/context/sql/encoding/ArrayEncodingBaseSpec") ||
+              path.contains("zio/quill/UpperCaseNonDefault") ||
+              path.contains("zio/quill/base") ||
+              path.contains("zio/quill/TestEntities") ||
+              path.contains("zio/quill/context/sql/TestEncoders") ||
+              path.contains("zio/quill/context/sql/TestDecoders") ||
+              path.contains("zio/quill/context/sql/encoding/ArrayEncodingBaseSpec") ||
               path.contains("EncodingSpec")
           if (keep) println(s"KEEPING: ${path}")
           keep
@@ -598,24 +715,23 @@ def excludePaths(paths: Seq[String]) = {
   })
 }
 
-val scala_v_12 = "2.12.20"
-val scala_v_13 = "2.13.16"
-val scala_v_30 = "3.3.6"
+val scala_v_13 = "2.13.18"
+val scala_v_30 = "3.9.0"
 
-val scalaCollectionCompatVersion = "2.13.0"
+val scalaCollectionCompatVersion = "2.14.0"
 
 lazy val loggingSettings = Seq(
   libraryDependencies ++= Seq(
-    "ch.qos.logback" % "logback-classic" % "1.5.18" % Test
+    "ch.qos.logback" % "logback-classic" % "1.6.8" % Test
   )
 )
 
 lazy val basicSettings = excludeFilterSettings ++ Seq(
   Test / testOptions += Tests.Argument("-oI"),
   scalaVersion       := scala_v_13,
-  crossScalaVersions := Seq(scala_v_12, scala_v_13, scala_v_30),
+  crossScalaVersions := Seq(scala_v_13, scala_v_30),
   libraryDependencies ++= Seq(
-    "org.scalatest"           %% "scalatest"               % "3.2.19" % Test,
+    "org.scalatest"           %% "scalatest"               % "3.2.20" % Test,
     "org.scala-lang.modules"  %% "scala-collection-compat" % scalaCollectionCompatVersion,
     "com.google.code.findbugs" % "jsr305"                  % "3.0.2"  % Provided // just to avoid warnings during compilation
   ) ++ {
@@ -632,12 +748,13 @@ lazy val basicSettings = excludeFilterSettings ++ Seq(
       case _            => Seq.empty
     }
   },
-  Test / unmanagedClasspath ++= Seq(
-    baseDirectory.value / "src" / "test" / "resources"
-  ),
+  Test / unmanagedClasspath ++= (Test / resourceDirectory).value.classpath(using fileConverter.value),
   javacOptions := Seq("-source", "11", "-target", "11"),
+  // Scala 3.8+ only targets Java 17 and later
+  scalacOptions += {
+    if (scalaBinaryVersion.value == "3") "-release:17" else "-release:11"
+  },
   scalacOptions ++= Seq(
-    "-release:11",
     "-encoding",
     "UTF-8",
     "-feature",
@@ -653,20 +770,11 @@ lazy val basicSettings = excludeFilterSettings ++ Seq(
     CrossVersion.partialVersion(scalaVersion.value) match {
       case Some((2, 13)) =>
         Seq("-Ypatmat-exhaust-depth", "40")
-      case Some((2, 12)) =>
-        Seq(
-          // "-Xfatal-warnings",
-          "-Xlint:-unused,_",
-          "-Xfuture",
-          "-deprecation",
-          "-Yno-adapted-args",
-          "-Ywarn-unused:imports",
-          "-Ycache-macro-class-loader:last-modified"
-        )
       case _ => Seq.empty
     }
   },
   Global / concurrentRestrictions += Tags.limit(Tags.Test, 1),
+  Test / testForkedParallel                        := false,
   scoverage.ScoverageKeys.coverageMinimumStmtTotal := 96,
   scoverage.ScoverageKeys.coverageFailOnMinimum    := false
 )
@@ -683,6 +791,7 @@ lazy val noPublishSettings = Seq(
 
 lazy val docs = project
   .in(file("zio-quill-docs"))
+  .settings(scalaVersion := scala_v_13)
   .enablePlugins(WebsitePlugin)
   .settings(coverageEnabled := false)
   .settings(
@@ -705,9 +814,7 @@ lazy val docs = project
       `quill-orientdb`,
       `quill-doobie`
     ),
-    projectStage                          := ProjectStage.ProductionReady,
-    checkArtifactBuildProcessWorkflowStep := None,
-    docsPublishBranch                     := "master",
+    projectStage := ProjectStage.ProductionReady,
     readmeBanner :=
       """|<p align="center">
          |  <img src="https://raw.githubusercontent.com/getquill/quill/master/quill.png">
