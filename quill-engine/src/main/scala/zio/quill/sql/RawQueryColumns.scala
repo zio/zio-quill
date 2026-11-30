@@ -3,6 +3,7 @@ package zio.quill.context.sql
 import zio.quill.NamingStrategy
 import zio.quill.ast.{Ast, Infix, Map}
 import zio.quill.quat.Quat
+import zio.quill.util.Messages.fail
 
 /**
  * The columns a top-level raw query such as
@@ -18,17 +19,34 @@ import zio.quill.quat.Quat
  *
  * Returns `None` for queries that aren't top-level raw queries, for values and
  * tuples (their column order is explicit in the raw SQL) and for case classes
- * with leaves of unknown type.
+ * with leaves of unknown type. Fails if two leaves map to the same column
+ * (compared case-insensitively, like the lookup), e.g. two fields of the same
+ * nested case class type, since they can't be told apart by name.
  */
 object RawQueryColumns {
 
   def apply(normalizedAst: Ast, naming: NamingStrategy): Option[List[String]] =
     topLevelInfix(normalizedAst).flatMap { infix =>
       infix.quat match {
-        case p: Quat.Product if !isTuple(p) => leaves(p).map(_.map(name => unquote(naming.column(name))))
-        case _                              => None
+        case p: Quat.Product if !isTuple(p) =>
+          leaves(p, Nil).map { leaves =>
+            val columns = leaves.map { case (path, name) => (path, unquote(naming.column(name))) }
+            requireDistinct(p, columns)
+            columns.map(_._2)
+          }
+        case _ => None
       }
     }
+
+  private def requireDistinct(p: Quat.Product, columns: List[(List[String], String)]): Unit = {
+    val clashes =
+      columns.map(_._2.toLowerCase).distinct.map(key => columns.filter(_._2.toLowerCase == key)).filter(_.size > 1)
+    if (clashes.nonEmpty)
+      fail(
+        s"Can't decode the raw query's result into ${p.name} by column name because several fields read the same column: " +
+          clashes.map(c => c.map(_._1.mkString(".")).mkString(", ") + s" (`${c.head._2}`)").mkString("; ")
+      )
+  }
 
   // Mirrors SqlQueryApply: a transparent map `map(x => x)` around the infix keeps it top-level
   private def topLevelInfix(ast: Ast): Option[Infix] =
@@ -42,11 +60,13 @@ object RawQueryColumns {
     p.name.matches("Tuple[0-9]+") &&
       p.fields.keysIterator.zipWithIndex.forall { case (f, i) => f == s"_${i + 1}" }
 
-  private def leaves(p: Quat.Product): Option[List[String]] =
-    p.fields.toList.foldLeft(Option(List.empty[String])) {
-      case (Some(acc), (_, nested: Quat.Product))                                       => leaves(nested).map(acc ++ _)
-      case (Some(acc), (name, Quat.Value | Quat.BooleanValue | Quat.BooleanExpression)) => Some(acc :+ name)
-      case _                                                                            => None
+  // The leaves' paths from the top-level case class, and their names
+  private def leaves(p: Quat.Product, path: List[String]): Option[List[(List[String], String)]] =
+    p.fields.toList.foldLeft(Option(List.empty[(List[String], String)])) {
+      case (Some(acc), (name, nested: Quat.Product))                                    => leaves(nested, path :+ name).map(acc ++ _)
+      case (Some(acc), (name, Quat.Value | Quat.BooleanValue | Quat.BooleanExpression)) =>
+        Some(acc :+ ((path :+ name, name)))
+      case _ => None
     }
 
   private def unquote(column: String): String =
