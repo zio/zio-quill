@@ -45,7 +45,7 @@ class MetaDslMacro(val c: MacroContext) extends ValueComputation {
         private[this] val _expanded = ${expandQuery[T](value)}
         def expand = _expanded
         val extract = ${extract[T](value, index => q"$index")}
-        override val extractFromColumns = Some((columns: Array[Int]) => ${extract[T](value, index => q"columns($index)")})
+        override val extractFromColumns = _root_.scala.Some((columns: _root_.scala.Array[_root_.scala.Int]) => ${extract[T](value, index => q"columns($index)")})
       }
     """
   }
