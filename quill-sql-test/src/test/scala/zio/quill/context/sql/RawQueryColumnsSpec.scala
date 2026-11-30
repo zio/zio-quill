@@ -11,6 +11,8 @@ class RawQueryColumnsSpec extends Spec {
 
   case class Name(first: String, last: String)
   case class Person(name: Name, age: Int, isActive: Boolean)
+  case class Couple(her: Name, him: Name)
+  case class Spelling(firstName: String, first_name: String)
 
   private def columns(ast: Ast, naming: NamingStrategy): Option[List[String]] = {
     val (normalized, _, _) =
@@ -27,6 +29,24 @@ class RawQueryColumnsSpec extends Spec {
     "leaves out the quoting of escaping naming strategies" in {
       columns(q.ast, Escape) mustEqual Some(List("first", "last", "age", "isActive"))
       columns(q.ast, MysqlEscape) mustEqual Some(List("first", "last", "age", "isActive"))
+    }
+  }
+
+  "fails if fields read the same column" - {
+    "for nested case classes of the same type" in {
+      val e = intercept[IllegalStateException] {
+        columns(quote(sql"SELECT * FROM couple".as[Query[Couple]]).ast, Literal)
+      }
+      e.getMessage must include("her.first, him.first (`first`); her.last, him.last (`last`)")
+    }
+    "for names the naming strategy maps to the same column" in {
+      val e = intercept[IllegalStateException] {
+        columns(quote(sql"SELECT * FROM spelling".as[Query[Spelling]]).ast, SnakeCase)
+      }
+      e.getMessage must include("firstName, first_name (`first_name`)")
+    }
+    "at compile time for static queries" in {
+      """testContext.run(sql"SELECT * FROM couple".as[Query[Couple]])""" mustNot compile
     }
   }
 
