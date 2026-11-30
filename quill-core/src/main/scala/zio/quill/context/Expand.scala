@@ -113,6 +113,8 @@ final case class Expand[C <: Context[_, _]](
     lift
   }
 
+  lazy val rawQueryColumns: Option[List[String]] = idiom.rawQueryColumns(ast)(naming)
+
   val prepare =
     (row: context.PrepareRow, session: context.Session) => {
       val (_, values, prepare) = liftings.foldLeft((0, List.empty[Any], row)) { case ((idx, values, row), lift) =>

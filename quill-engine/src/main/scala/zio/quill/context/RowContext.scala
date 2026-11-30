@@ -17,4 +17,11 @@ trait RowContext {
   type Prepare      = (PrepareRow, Session) => (List[Any], PrepareRow)
   type Extractor[T] = (ResultRow, Session) => T
   type Session
+
+  /**
+   * The decoder indexes of the result columns with the given names, or `None`
+   * if this context can't look up result columns by name, in which case they
+   * are decoded by position.
+   */
+  protected def columnIndexes(row: ResultRow, names: List[String]): Option[Array[Int]] = None
 }

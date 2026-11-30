@@ -30,6 +30,12 @@ trait MetaDsl extends MetaDslLowPriorityImplicits {
   trait QueryMeta[T] {
     def expand: Quoted[Query[T] => Query[_]]
     def extract: (ResultRow, Session) => T
+
+    /**
+     * Like `extract`, but reads the i-th leaf of `T` from the decoder index
+     * `columns(i)` instead of from index `i`.
+     */
+    def extractFromColumns: Option[Array[Int] => (ResultRow, Session) => T] = None
   }
 
   trait UpdateMeta[T] {

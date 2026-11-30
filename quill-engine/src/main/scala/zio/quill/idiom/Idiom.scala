@@ -25,5 +25,11 @@ trait Idiom extends IdiomReturningCapability {
 
   def format(queryString: String): String = queryString
 
+  /**
+   * The result columns, by name, of a query whose column order Quill doesn't
+   * control, e.g. a top-level raw query. `None` means decoding by position.
+   */
+  def rawQueryColumns(normalizedAst: Ast)(implicit naming: NamingStrategy): Option[List[String]] = None
+
   def prepareForProbing(string: String): String
 }
