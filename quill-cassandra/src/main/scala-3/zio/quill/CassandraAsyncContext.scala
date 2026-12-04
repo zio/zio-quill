@@ -9,7 +9,7 @@ import zio.quill.util.{ ContextLogger, LoadConfig }
 import zio.quill.context.RunnerSummoningBehavior
 
 import scala.jdk.CollectionConverters._
-import scala.compat.java8.FutureConverters._
+import scala.jdk.FutureConverters._
 
 import scala.concurrent.{ ExecutionContext, Future }
 import scala.annotation.targetName
@@ -77,7 +77,7 @@ class CassandraAsyncContext[+N <: NamingStrategy](
   def executeAction(cql: String, prepare: Prepare = identityPrepare)(executionInfo: ExecutionInfo, dc: Runner): Result[RunActionResult] = {
     implicit val ec = dc
     val statement = prepareAsyncAndGetStatement(cql, prepare, this, logger)
-    statement.flatMap(st => session.executeAsync(st).toCompletableFuture.toScala).map(_ => ())
+    statement.flatMap(st => session.executeAsync(st).asScala).map(_ => ())
   }
 
   def executeBatchAction(groups: List[BatchGroup])(info: ExecutionInfo, dc: Runner): Result[RunBatchActionResult] = {

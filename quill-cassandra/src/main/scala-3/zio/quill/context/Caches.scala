@@ -7,7 +7,7 @@ import zio.quill.context.cassandra.util.FutureConversions._
 import java.util.concurrent.CompletionStage
 import scala.concurrent.{ ExecutionContext, Future }
 import scala.util.Failure
-import scala.compat.java8.FutureConverters._
+import scala.jdk.FutureConverters._
 
 trait SyncCache { this: CassandraSession =>
   lazy val syncCache = new PrepareStatementCache[PreparedStatement](preparedStatementCacheSize)
@@ -21,7 +21,7 @@ trait AsyncFutureCache { this: CassandraSession =>
   def prepareAsync(cql: String)(implicit executionContext: ExecutionContext): Future[BoundStatement] = {
     val output = asyncCache(cql) { stmt =>
       session.prepareAsync(stmt)
-    }.toScala
+    }.asScala
 
     output.onComplete {
       case Failure(_) => asyncCache.invalidate(cql)
