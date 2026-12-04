@@ -20,6 +20,13 @@ object TestEnum {
   }
 }
 
+object TypeAlias {
+  case class Loadout[W](weapons: W)
+  case class LoadoutSets[A](set1: A, set2: A)
+  type IntLoadout = Loadout[Int]
+  case class Inventory(loadoutSets: LoadoutSets[IntLoadout])
+}
+
 class QuatSpec extends AnyFreeSpec {
 
   val ctx = new SqlMirrorContext(PostgresDialect, Literal)
@@ -72,6 +79,12 @@ class QuatSpec extends AnyFreeSpec {
     val MyPersonQuat = Quat.Product("MyPersonQuat", "name" -> Quat.Product("Prod", "name" -> Quat.LeafProduct("MyName", "first", "last"), "memberNum" -> Quat.Value), "age" -> Quat.Value)
     MyPersonQuat mustEqual quatOf[MyPerson]
     quote(query[MyPerson]).ast.quat mustEqual MyPersonQuat
+  }
+
+  "should support a type alias as a type argument" in {
+    val loadoutQuat = Quat.LeafProduct("Loadout", "weapons")
+    quatOf[TypeAlias.Inventory] mustEqual
+      Quat.Product("Inventory", "loadoutSets" -> Quat.Product("LoadoutSets", "set1" -> loadoutQuat, "set2" -> loadoutQuat))
   }
 
   "should support least upper types" - {

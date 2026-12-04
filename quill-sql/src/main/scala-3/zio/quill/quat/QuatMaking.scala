@@ -404,7 +404,7 @@ trait QuatMakingBase {
        */
       def parseType(using Quotes)(tpe: quotes.reflect.TypeRepr, boundedInterfaceType: Boolean = false): Quat = {
         import quotes.reflect._
-        tpe match {
+        tpe.dealias match {
           case ValueType(quat) => quat
 
           // This will happens for val-parsing situations e.g. where you have val (a,b) = (Query[A],Query[B]) inside a quoted block.
