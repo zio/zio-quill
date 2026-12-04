@@ -6,12 +6,12 @@ import com.datastax.oss.driver.api.core.CqlSession
 import zio.quill.util.Messages.fail
 
 import scala.jdk.CollectionConverters._
-import scala.compat.java8.OptionConverters._
+import scala.jdk.OptionConverters._
 
 trait CassandraSession extends UdtValueLookup {
   def session: CqlSession
   def preparedStatementCacheSize: Long
-  def keyspace: Option[String] = session.getKeyspace.asScala.map(_.toString)
+  def keyspace: Option[String] = session.getKeyspace.toScala.map(_.toString)
 
   val udtMetadata: Map[String, List[UserDefinedType]] = session.getMetadata.getKeyspaces.asScala.toList
     .map(_._2)

@@ -585,8 +585,7 @@ lazy val `quill-cassandra` =
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq(
-        "com.datastax.oss"        % "java-driver-core"   % "4.17.0",
-        "org.scala-lang.modules" %% "scala-java8-compat" % "1.0.2"
+        "com.datastax.oss" % "java-driver-core" % "4.17.0"
       )
     )
     .dependsOn(`quill-core` % "compile->compile;test->test")
