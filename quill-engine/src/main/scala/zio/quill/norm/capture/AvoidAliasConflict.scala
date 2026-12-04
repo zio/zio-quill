@@ -210,8 +210,8 @@ private[quill] case class AvoidAliasConflict(state: Set[IdentName], detemp: Bool
             (FlatJoin(t, ar, freshA, orr), orrt)
           }(_._1 != qq)
 
-        case _: Entity | _: FlatMap | _: ConcatMap | _: Map | _: Filter | _: SortBy | _: GroupBy | _: Aggregation |
-            _: Take | _: Drop | _: Union | _: UnionAll | _: Distinct | _: DistinctOn | _: Nested =>
+        case _: Entity | _: FlatMap | _: ConcatMap | _: Map | _: Filter | _: SortBy | _: GroupBy | _: GroupByMap |
+            _: Aggregation | _: Take | _: Drop | _: Union | _: UnionAll | _: Distinct | _: DistinctOn | _: Nested =>
           super.apply(qq)
       }
     }(_._1 != qq)
