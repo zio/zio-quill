@@ -197,7 +197,7 @@ abstract class ZioJdbcContext[+Dialect <: SqlIdiom, +Naming <: NamingStrategy]
         // This will typically happen for nested transactions e.g. transaction(transaction(a *> b) *> c)
         case Some(_) => op
         case None    =>
-          val connection: ZIO[DataSource with Scope, SQLException, Unit] = {
+          val connection: ZIO[DataSource with Scope, SQLException, Connection] = {
             @inline def attemptSQL[T](code: => T): ZIO[Any, SQLException, T] =
               ZIO.attempt(code).refineToOrDie[SQLException]
 
@@ -219,16 +219,17 @@ abstract class ZioJdbcContext[+Dialect <: SqlIdiom, +Naming <: NamingStrategy]
                    }
               // Once the `use` of this outer-ZManaged is done, rollback the connection if needed
               _ <- ZIO.addFinalizerExit {
-                     case Success(_) =>
-                       ZIO.succeed(connection.commit())
+                     case Success(_)     => ZIO.unit
                      case Failure(cause) =>
                        ZIO.logErrorCause("Transaction execution failed - rollback", Cause.fail(cause)) *>
-                         ZIO.succeed(connection.rollback())
+                         attemptSQL(connection.rollback())
+                           .tapErrorCause(ZIO.logErrorCause("rollback() failed", _))
+                           .ignore
                    }
-            } yield ()
+            } yield connection
           }
 
-          ZIO.scoped[R](connection *> op)
+          ZIO.scoped[R](connection.flatMap(c => op.tap(_ => ZIO.attempt(c.commit()))))
       }
     }
 
