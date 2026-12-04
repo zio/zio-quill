@@ -7,7 +7,7 @@ import zio.quill.context.sql.idiom.SqlIdiom
 import zio.quill._
 import zio.quill.context.{ ExecutionInfo, ProtoContextSecundus, ContextVerbTranslate }
 
-import scala.util.{ DynamicVariable, Try }
+import scala.util.{ DynamicVariable, Try, Using }
 import scala.util.control.NonFatal
 import zio.quill.Quoted
 import scala.annotation.targetName
@@ -82,7 +82,7 @@ abstract class JdbcContext[+Dialect <: SqlIdiom, +Naming <: NamingStrategy]
 
   def probe(sql: String) =
     Try {
-      withConnection(_.createStatement.execute(sql))
+      withConnection(conn => Using.resource(conn.createStatement)(_.execute(sql)))
     }
 
   def transaction[T](f: => T) =
