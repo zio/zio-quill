@@ -123,6 +123,25 @@ trait EncodingSpec extends Spec {
     query[EncodingTestEntity].insertValue(e)
   }
 
+  def filterByEmptyOptions = quote {
+    query[EncodingTestEntity].filter(_ =>
+      lift(Option.empty[String]).isEmpty &&
+        lift(Option.empty[BigDecimal]).isEmpty &&
+        lift(Option.empty[Boolean]).isEmpty &&
+        lift(Option.empty[Byte]).isEmpty &&
+        lift(Option.empty[Short]).isEmpty &&
+        lift(Option.empty[Int]).isEmpty &&
+        lift(Option.empty[Long]).isEmpty &&
+        lift(Option.empty[Float]).isEmpty &&
+        lift(Option.empty[Double]).isEmpty &&
+        lift(Option.empty[Array[Byte]]).isEmpty &&
+        lift(Option.empty[Date]).isEmpty &&
+        lift(Option.empty[EncodingTestType]).isEmpty &&
+        lift(Option.empty[LocalDate]).isEmpty &&
+        lift(Option.empty[UUID]).isEmpty
+    )
+  }
+
   val insertValues =
     Seq(
       EncodingTestEntity(

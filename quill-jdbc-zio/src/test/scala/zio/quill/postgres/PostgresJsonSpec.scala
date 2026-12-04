@@ -92,6 +92,24 @@ class PostgresJsonSpec extends ZioSpec with BeforeAndAfterEach {
       val inserted = testContext.run(jsonbOptQuery).runSyncUnsafe().head
       inserted mustEqual value
     }
+
+    "none json in a filter" in {
+      val value = JsonOptEntity("JoeEntity", None)
+
+      testContext.run(jsonOptQuery.insertValue(lift(value))).runSyncUnsafe()
+      val found =
+        testContext.run(jsonOptQuery.filter(_ => lift(Option.empty[JsonValue[PersonJson]]).isEmpty)).runSyncUnsafe()
+      found mustEqual List(value)
+    }
+
+    "none jsonb in a filter" in {
+      val value = JsonbOptEntity("JoeEntity", None)
+
+      testContext.run(jsonbOptQuery.insertValue(lift(value))).runSyncUnsafe()
+      val found =
+        testContext.run(jsonbOptQuery.filter(_ => lift(Option.empty[JsonbValue[PersonJsonb]]).isEmpty)).runSyncUnsafe()
+      found mustEqual List(value)
+    }
   }
 
   "encodes and decodes json ast" - {
