@@ -5,7 +5,19 @@ import zio.quill.Query
 import zio.quill._
 
 
+sealed trait SumWithoutDecoder
+object SumWithoutDecoder {
+  case class A(a: String) extends SumWithoutDecoder
+  case class B(b: Int) extends SumWithoutDecoder
+}
+case class SumWithoutDecoderEntity(id: Int, value: SumWithoutDecoder)
+
 class EncodingSpec extends EncodingSpecHelper {
+
+  "sum type without a decoder does not compile" in {
+    import testSyncDB._
+    "testSyncDB.run(query[SumWithoutDecoderEntity])" mustNot compile
+  }
 
   "encodes and decodes types" - {
 

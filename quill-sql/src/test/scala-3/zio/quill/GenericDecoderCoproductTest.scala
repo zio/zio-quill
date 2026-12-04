@@ -28,6 +28,7 @@ object StaticSealedTraitExample {
     case class Square(width: Int, height: Int) extends Shape
     case class Circle(radius: Int) extends Shape
   }
+  case class ShapeHolder(id: Int, shape: Shape)
 }
 
 class GenericDecoderCoproductTest extends Spec {
@@ -59,5 +60,11 @@ class GenericDecoderCoproductTest extends Spec {
     autoDecoder[Shape](0, r1, s) mustEqual Shape.Square(123, 456)
     val r2 = MyResult("tpe" -> "circle", "radius" -> 890, "width" -> 123, "height" -> 456)
     autoDecoder[Shape](0, r2, s) mustEqual Shape.Circle(890)
+  }
+
+  "coproduct type without a row typer does not compile" in {
+    val ctx = new MirrorContext[MirrorSqlDialect, Literal](MirrorSqlDialect, Literal) with MirrorColumnResolving[MirrorSqlDialect, Literal]
+    import ctx.{given, _}
+    "ctx.run(query[ShapeHolder])" mustNot compile
   }
 }
