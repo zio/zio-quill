@@ -526,13 +526,13 @@ final case class OptionContains(ast: Ast, body: Ast) extends OptionOperation {
   override def quat: Quat = body.quat; override def bestQuat: Quat = body.bestQuat
 }
 final case class OptionIsEmpty(ast: Ast) extends OptionOperation {
-  override def quat: Quat = ast.quat; override def bestQuat: Quat = ast.bestQuat
+  override def quat: Quat = Quat.BooleanExpression; override def bestQuat: Quat = Quat.BooleanExpression
 }
 final case class OptionNonEmpty(ast: Ast) extends OptionOperation {
-  override def quat: Quat = ast.quat; override def bestQuat: Quat = ast.bestQuat
+  override def quat: Quat = Quat.BooleanExpression; override def bestQuat: Quat = Quat.BooleanExpression
 }
 final case class OptionIsDefined(ast: Ast) extends OptionOperation {
-  override def quat: Quat = ast.quat; override def bestQuat: Quat = ast.bestQuat
+  override def quat: Quat = Quat.BooleanExpression; override def bestQuat: Quat = Quat.BooleanExpression
 }
 final case class OptionTableFlatMap(ast: Ast, alias: Ident, body: Ast) extends OptionOperation {
   override def quat: Quat = body.quat; override def bestQuat: Quat = body.bestQuat
