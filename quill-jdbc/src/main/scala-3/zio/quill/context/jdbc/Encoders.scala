@@ -12,13 +12,14 @@ import zio.quill.MappedEncoding
 // in terms of GenericEncoder/GenericDecoder. Will need to add GenericEncoder to quill-core-portable
 // and redefine encoders in this way to get cross-portability
 import zio.quill.generic._
-import java.sql.PreparedStatement
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.time.Instant
 import java.time.OffsetTime
 import java.time.ZoneOffset
 import java.time.OffsetDateTime
+
+case class JdbcType(code: Int, name: Option[String] = None)
 
 trait Encoders extends EncodingDsl {
   this: JdbcContextTypes[_, _] =>
@@ -27,24 +28,24 @@ trait Encoders extends EncodingDsl {
   // type Index = Int (Defined in JdbcRunContext)
   type Encoder[T] = JdbcEncoder[T]
 
-  case class JdbcEncoder[T](sqlType: Int, encoder: EncoderMethod[T]) extends BaseEncoder[T] {
+  case class JdbcEncoder[T](sqlType: Int, encoder: EncoderMethod[T], nullType: Option[String] = None)
+      extends BaseEncoder[T] {
     override def apply(index: Index, value: T, row: PrepareRow, session: Session) =
       encoder(index + 1, value, row, session)
   }
 
-  def encoder[T](sqlType: Int, f: (Index, T, PrepareRow) => Unit): Encoder[T] =
-    JdbcEncoder(sqlType, (index: Index, value: T, row: PrepareRow, session: Session) => {
-      f(index, value, row)
-      row
-    })
-
-  def encoder[T](sqlType: Int, f: PrepareRow => (Index, T) => Unit): Encoder[T] =
-    encoder(sqlType, (index: Index, value: T, row: PrepareRow) => f(row)(index, value))
+  def encoder[T](jdbcType: JdbcType)(f: (Index, T, PrepareRow) => Unit): Encoder[T] =
+    JdbcEncoder(
+      jdbcType.code,
+      (index: Index, value: T, row: PrepareRow, session: Session) => {
+        f(index, value, row)
+        row
+      },
+      jdbcType.name
+    )
 
   override implicit def mappedEncoder[I, O](implicit mapped: MappedEncoding[I, O], e: Encoder[O]): Encoder[I] =
-    JdbcEncoder(e.sqlType, mappedBaseEncoder(mapped, e.encoder))
-
-  private[this] val integerBasedNullEncoder: Encoder[Int] = encoder(Types.INTEGER, _.setNull)
+    JdbcEncoder(e.sqlType, mappedBaseEncoder(mapped, e.encoder), e.nullType)
 
   implicit def optionEncoder[T](implicit d: Encoder[T]): Encoder[Option[T]] =
     JdbcEncoder(
@@ -52,36 +53,41 @@ trait Encoders extends EncodingDsl {
       (index, value, row, session) =>
         value match {
           case Some(v) => d.encoder(index, v, row, session)
-          case None    => encoder(d.sqlType, (i, v, r) => r.setNull(index, d.sqlType))(index, 0, row, session)
-        }
+          case None =>
+            row.setNull(index, d.sqlType, d.nullType.orNull)
+            row
+        },
+      d.nullType
     )
 
+  protected def jdbcTypeOfDate = JdbcType(Types.DATE)
+  protected def jdbcTypeOfTime = JdbcType(Types.TIME)
+  protected def jdbcTypeOfTimestamp = JdbcType(Types.TIMESTAMP)
+
   implicit val sqlDateEncoder: Encoder[java.sql.Date] =
-    encoder(Types.DATE, (index, value, row) =>
-      row.setDate(index, value))
+    encoder(jdbcTypeOfDate) { (index, value, row) => row.setDate(index, value) }
   implicit val sqlTimeEncoder: Encoder[java.sql.Time] =
-    encoder(Types.TIME, (index, value, row) =>
-      row.setTime(index, value))
+    encoder(jdbcTypeOfTime) { (index, value, row) => row.setTime(index, value) }
   implicit val sqlTimestampEncoder: Encoder[java.sql.Timestamp] =
-    encoder(Types.TIMESTAMP, (index, value, row) =>
-      row.setTimestamp(index, value))
+    encoder(jdbcTypeOfTimestamp) { (index, value, row) => row.setTimestamp(index, value) }
 
   implicit val stringEncoder: Encoder[String] =
-    encoder(Types.VARCHAR, (row: PreparedStatement) => (i: Index, t: String) =>  row.setString(i, t))
+    encoder(JdbcType(Types.VARCHAR)) { (index, value, row) => row.setString(index, value) }
   implicit val nullEncoder: Encoder[Null] =
-    encoder(Types.NULL, (row: PreparedStatement) => (i: Index, t: String) =>  row.setNull(i, Types.NULL))
+    encoder(JdbcType(Types.NULL)) { (index, value, row) => row.setNull(index, Types.NULL) }
   implicit val bigDecimalEncoder: Encoder[BigDecimal] =
-    encoder(Types.NUMERIC, (index, value, row) => row.setBigDecimal(index, value.bigDecimal))
-  implicit val byteEncoder: Encoder[Byte] = encoder(Types.TINYINT, _.setByte)
-  implicit val shortEncoder: Encoder[Short] = encoder(Types.SMALLINT, _.setShort)
-  implicit val intEncoder: Encoder[Int] = encoder(Types.INTEGER, _.setInt)
-  implicit val longEncoder: Encoder[Long] = encoder(Types.BIGINT, _.setLong)
-  implicit val floatEncoder: Encoder[Float] = encoder(Types.FLOAT, _.setFloat)
-  implicit val doubleEncoder: Encoder[Double] = encoder(Types.DOUBLE, _.setDouble)
-  implicit val byteArrayEncoder: Encoder[Array[Byte]] = encoder(Types.VARBINARY, _.setBytes)
+    encoder(JdbcType(Types.NUMERIC)) { (index, value, row) => row.setBigDecimal(index, value.bigDecimal) }
+  implicit val byteEncoder: Encoder[Byte] = encoder(JdbcType(Types.TINYINT)) { (index, value, row) => row.setByte(index, value) }
+  implicit val shortEncoder: Encoder[Short] = encoder(JdbcType(Types.SMALLINT)) { (index, value, row) => row.setShort(index, value) }
+  implicit val intEncoder: Encoder[Int] = encoder(JdbcType(Types.INTEGER)) { (index, value, row) => row.setInt(index, value) }
+  implicit val longEncoder: Encoder[Long] = encoder(JdbcType(Types.BIGINT)) { (index, value, row) => row.setLong(index, value) }
+  implicit val floatEncoder: Encoder[Float] = encoder(JdbcType(Types.FLOAT)) { (index, value, row) => row.setFloat(index, value) }
+  implicit val doubleEncoder: Encoder[Double] = encoder(JdbcType(Types.DOUBLE)) { (index, value, row) => row.setDouble(index, value) }
+  implicit val byteArrayEncoder: Encoder[Array[Byte]] = encoder(JdbcType(Types.VARBINARY)) { (index, value, row) => row.setBytes(index, value) }
   implicit val dateEncoder: Encoder[util.Date] =
-    encoder(Types.TIMESTAMP, (index, value, row) =>
-      row.setTimestamp(index, new sql.Timestamp(value.getTime), Calendar.getInstance(dateTimeZone)))
+    encoder(jdbcTypeOfTimestamp) { (index, value, row) =>
+      row.setTimestamp(index, new sql.Timestamp(value.getTime), Calendar.getInstance(dateTimeZone))
+    }
 
   // Pre-materialized Option encoders to short-circuit implicit search
   implicit val optionStringEncoder: Encoder[Option[String]] = optionEncoder[String]
@@ -103,65 +109,79 @@ trait BasicTimeEncoders extends Encoders {
   this: JdbcContextTypes[_, _] =>
 
   implicit val localDateEncoder: Encoder[LocalDate] =
-    encoder(Types.DATE, (index, value, row) =>
-      row.setDate(index, java.sql.Date.valueOf(value)))
+    encoder(JdbcType(Types.DATE)) { (index, value, row) =>
+      row.setDate(index, java.sql.Date.valueOf(value))
+    }
   implicit val localTimeEncoder: Encoder[LocalTime] =
-    encoder(Types.TIME, (index, value, row) =>
-      row.setTime(index, java.sql.Time.valueOf(value)))
+    encoder(JdbcType(Types.TIME)) { (index, value, row) =>
+      row.setTime(index, java.sql.Time.valueOf(value))
+    }
   implicit val localDateTimeEncoder: Encoder[LocalDateTime] =
-    encoder(Types.TIMESTAMP, (index, value, row) =>
-      row.setTimestamp(index, java.sql.Timestamp.valueOf(value)))
+    encoder(JdbcType(Types.TIMESTAMP)) { (index, value, row) =>
+      row.setTimestamp(index, java.sql.Timestamp.valueOf(value))
+    }
 
   implicit val zonedDateTimeEncoder: Encoder[ZonedDateTime] =
-    encoder(Types.TIMESTAMP_WITH_TIMEZONE, (index, value, row) =>
-      row.setTimestamp(index, Timestamp.from(value.toInstant)))
+    encoder(JdbcType(Types.TIMESTAMP_WITH_TIMEZONE)) { (index, value, row) =>
+      row.setTimestamp(index, Timestamp.from(value.toInstant))
+    }
   implicit val instantEncoder: Encoder[Instant] =
-    encoder(Types.TIMESTAMP_WITH_TIMEZONE, (index, value, row) =>
-      row.setTimestamp(index, Timestamp.from(value)))
+    encoder(JdbcType(Types.TIMESTAMP_WITH_TIMEZONE)) { (index, value, row) =>
+      row.setTimestamp(index, Timestamp.from(value))
+    }
 
   implicit val offseTimeEncoder: Encoder[OffsetTime] =
-    encoder(Types.TIME, (index, value, row) =>
-      row.setTime(index, java.sql.Time.valueOf(value.withOffsetSameInstant(ZoneOffset.UTC).toLocalTime)))
+    encoder(JdbcType(Types.TIME)) { (index, value, row) =>
+      row.setTime(index, java.sql.Time.valueOf(value.withOffsetSameInstant(ZoneOffset.UTC).toLocalTime))
+    }
   implicit val offseDateTimeEncoder: Encoder[OffsetDateTime] =
-    encoder(Types.TIMESTAMP_WITH_TIMEZONE, (index, value, row) =>
-      row.setTimestamp(index, java.sql.Timestamp.from(value.toInstant)))
+    encoder(JdbcType(Types.TIMESTAMP_WITH_TIMEZONE)) { (index, value, row) =>
+      row.setTimestamp(index, java.sql.Timestamp.from(value.toInstant))
+    }
 }
 
 /** Encoders for reasonably implemented JDBC contexts that meet the 4.2 specification */
 trait ObjectGenericTimeEncoders extends Encoders {
   this: JdbcContextTypes[_, _] =>
 
-  protected def jdbcTypeOfLocalDate = Types.DATE
-  protected def jdbcTypeOfLocalTime = Types.TIME
-  protected def jdbcTypeOfLocalDateTime = Types.TIMESTAMP
-  protected def jdbcTypeOfZonedDateTime = Types.TIMESTAMP_WITH_TIMEZONE
+  protected def jdbcTypeOfLocalDate = JdbcType(Types.DATE)
+  protected def jdbcTypeOfLocalTime = JdbcType(Types.TIME)
+  protected def jdbcTypeOfLocalDateTime = JdbcType(Types.TIMESTAMP)
+  protected def jdbcTypeOfZonedDateTime = JdbcType(Types.TIMESTAMP_WITH_TIMEZONE)
 
   protected def jdbcEncodeInstant(value: Instant): Any = value.atOffset(ZoneOffset.UTC)
-  protected def jdbcTypeOfInstant = Types.TIMESTAMP_WITH_TIMEZONE
-  protected def jdbcTypeOfOffsetTime = Types.TIME_WITH_TIMEZONE
-  protected def jdbcTypeOfOffsetDateTime = Types.TIMESTAMP_WITH_TIMEZONE
+  protected def jdbcTypeOfInstant = JdbcType(Types.TIMESTAMP_WITH_TIMEZONE)
+  protected def jdbcTypeOfOffsetTime = JdbcType(Types.TIME_WITH_TIMEZONE)
+  protected def jdbcTypeOfOffsetDateTime = JdbcType(Types.TIMESTAMP_WITH_TIMEZONE)
 
   implicit val localDateEncoder: Encoder[LocalDate] =
-    encoder(jdbcTypeOfLocalDate, (index, value, row) =>
-      row.setObject(index, value, jdbcTypeOfLocalDate))
+    encoder(jdbcTypeOfLocalDate) { (index, value, row) =>
+      row.setObject(index, value, jdbcTypeOfLocalDate.code)
+    }
   implicit val localTimeEncoder: Encoder[LocalTime] =
-    encoder(jdbcTypeOfLocalTime, (index, value, row) =>
-      row.setObject(index, value, jdbcTypeOfLocalTime))
+    encoder(jdbcTypeOfLocalTime) { (index, value, row) =>
+      row.setObject(index, value, jdbcTypeOfLocalTime.code)
+    }
   implicit val localDateTimeEncoder: Encoder[LocalDateTime] =
-    encoder(jdbcTypeOfLocalDateTime, (index, value, row) =>
-      row.setObject(index, value, jdbcTypeOfLocalDateTime))
+    encoder(jdbcTypeOfLocalDateTime) { (index, value, row) =>
+      row.setObject(index, value, jdbcTypeOfLocalDateTime.code)
+    }
 
   implicit val zonedDateTimeEncoder: Encoder[ZonedDateTime] =
-    encoder(jdbcTypeOfZonedDateTime, (index, value, row) =>
-      row.setObject(index, value.toOffsetDateTime, jdbcTypeOfZonedDateTime))
+    encoder(jdbcTypeOfZonedDateTime) { (index, value, row) =>
+      row.setObject(index, value.toOffsetDateTime, jdbcTypeOfZonedDateTime.code)
+    }
   implicit val instantEncoder: Encoder[Instant] =
-    encoder(jdbcTypeOfInstant, (index, value, row) =>
-      row.setObject(index, jdbcEncodeInstant(value), jdbcTypeOfInstant))
+    encoder(jdbcTypeOfInstant) { (index, value, row) =>
+      row.setObject(index, jdbcEncodeInstant(value), jdbcTypeOfInstant.code)
+    }
 
   implicit val offseTimeEncoder: Encoder[OffsetTime] =
-    encoder(jdbcTypeOfOffsetTime, (index, value, row) =>
-      row.setObject(index, value, jdbcTypeOfOffsetTime))
+    encoder(jdbcTypeOfOffsetTime) { (index, value, row) =>
+      row.setObject(index, value, jdbcTypeOfOffsetTime.code)
+    }
   implicit val offseDateTimeEncoder: Encoder[OffsetDateTime] =
-    encoder(jdbcTypeOfOffsetDateTime, (index, value, row) =>
-      row.setObject(index, value, jdbcTypeOfOffsetDateTime))
+    encoder(jdbcTypeOfOffsetDateTime) { (index, value, row) =>
+      row.setObject(index, value, jdbcTypeOfOffsetDateTime.code)
+    }
 }

@@ -15,8 +15,18 @@ trait PostgresJdbcTypes[+D <: PostgresDialect, +N <: NamingStrategy] extends Jdb
 
   val idiom: D
 
+  protected override def jdbcTypeOfDate = JdbcType(Types.DATE, Some("date"))
+  protected override def jdbcTypeOfTime = JdbcType(Types.TIME, Some("time"))
+  protected override def jdbcTypeOfTimestamp = JdbcType(Types.TIMESTAMP, Some("timestamp"))
+  protected override def jdbcTypeOfLocalDate = JdbcType(Types.DATE, Some("date"))
+  protected override def jdbcTypeOfLocalTime = JdbcType(Types.TIME, Some("time"))
+  protected override def jdbcTypeOfLocalDateTime = JdbcType(Types.TIMESTAMP, Some("timestamp"))
+  protected override def jdbcTypeOfZonedDateTime = JdbcType(Types.TIMESTAMP_WITH_TIMEZONE, Some("timestamptz"))
+  protected override def jdbcTypeOfInstant = JdbcType(Types.TIMESTAMP_WITH_TIMEZONE, Some("timestamptz"))
   // Postgres does not support Types.TIME_WITH_TIMEZONE as a JDBC type but does have a `TIME WITH TIMEZONE` datatype this is puzzling.
-  protected override def jdbcTypeOfOffsetTime = Types.TIME
+  protected override def jdbcTypeOfOffsetTime = JdbcType(Types.TIME, Some("timetz"))
+  protected override def jdbcTypeOfOffsetDateTime = JdbcType(Types.TIMESTAMP_WITH_TIMEZONE, Some("timestamptz"))
+  protected override def jdbcTypeOfUuid = JdbcType(Types.OTHER, Some("uuid"))
 
   override def parseJdbcType(intType: Int): String = intType match {
     case Types.TINYINT => super.parseJdbcType(Types.SMALLINT)
@@ -41,10 +51,10 @@ trait MysqlJdbcTypes[+D <: MySQLDialect, +N <: NamingStrategy] extends JdbcConte
   with BooleanObjectEncoding
   with UUIDStringEncoding {
 
-  protected override def jdbcTypeOfZonedDateTime = Types.TIMESTAMP
-  protected override def jdbcTypeOfInstant = Types.TIMESTAMP
-  protected override def jdbcTypeOfOffsetTime = Types.TIME
-  protected override def jdbcTypeOfOffsetDateTime = Types.TIMESTAMP
+  protected override def jdbcTypeOfZonedDateTime = JdbcType(Types.TIMESTAMP)
+  protected override def jdbcTypeOfInstant = JdbcType(Types.TIMESTAMP)
+  protected override def jdbcTypeOfOffsetTime = JdbcType(Types.TIME)
+  protected override def jdbcTypeOfOffsetDateTime = JdbcType(Types.TIMESTAMP)
 
   val idiom: D
 }
@@ -160,8 +170,8 @@ trait OracleJdbcTypes[+D <: OracleDialect, +N <: NamingStrategy] extends JdbcCon
   with UUIDStringEncoding {
 
   // Normally it is Types.TIME by in that case Oracle truncates the milliseconds
-  protected override def jdbcTypeOfLocalTime = Types.TIMESTAMP
-  protected override def jdbcTypeOfOffsetTime = Types.TIME
+  protected override def jdbcTypeOfLocalTime = JdbcType(Types.TIMESTAMP)
+  protected override def jdbcTypeOfOffsetTime = JdbcType(Types.TIME)
 
   val idiom: D
 }

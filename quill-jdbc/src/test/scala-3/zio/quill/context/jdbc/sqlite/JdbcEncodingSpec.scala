@@ -16,6 +16,12 @@ class JdbcEncodingSpec extends EncodingSpec {
     ()
   }
 
+  "encodes empty options in a filter" in {
+    testContext.run(delete)
+    testContext.run(liftQuery(insertValues).foreach(e => insert(e)))
+    verify(testContext.run(filterByEmptyOptions))
+  }
+
   "Encode/Decode Other Time Types" in {
     context.run(query[TimeEntity].delete)
     val zid = ZoneId.systemDefault()

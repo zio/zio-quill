@@ -19,6 +19,12 @@ class JdbcEncodingSpec extends EncodingSpec {
     verify(testContext.run(query[EncodingTestEntity]))
   }
 
+  "encodes empty options in a filter" in {
+    testContext.run(delete)
+    testContext.run(liftQuery(insertValues).foreach(e => insert(e)))
+    verify(testContext.run(filterByEmptyOptions))
+  }
+
   "encodes sets" in {
     testContext.run(query[EncodingTestEntity].delete)
     testContext.run(liftQuery(insertValues).foreach(e => query[EncodingTestEntity].insertValue(e)))
