@@ -150,6 +150,16 @@ class AggregationSpec extends Spec {
         "SELECT p.name AS _1, MAX(p.name) AS _2 FROM Person p WHERE p.name = 'Joe' GROUP BY p.id"
     }
 
+    "work on a join" in {
+      ctx.run {
+        query[Person]
+          .join(query[Person])
+          .on((p1, p2) => p1.name == p2.name)
+          .groupByMap(r => r._1.age)(r => (r._1.age, max(r._2.age)))
+      }.string mustEqual
+        "SELECT p1.age AS _1, MAX(p2.age) AS _2 FROM Person p1 INNER JOIN Person p2 ON p1.name = p2.name GROUP BY p1.age"
+    }
+
     "work with a groupByMap(to-leaf).filter" in {
       ctx.run(query[Person].groupByMap(p => p.age)(p => max(p.age)).filter(a => a > 1000)).string mustEqual
         "SELECT p.x FROM (SELECT MAX(p.age) AS x FROM Person p GROUP BY p.age) AS p WHERE p.x > 1000"
