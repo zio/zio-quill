@@ -44,19 +44,16 @@ trait ArrayEncoders extends ArrayEncoding {
    *   JDBC array encoder
    */
   def arrayEncoder[T, Col <: Seq[T]](jdbcType: String, mapper: T => AnyRef): Encoder[Col] =
-    encoder[Col](
-      ARRAY,
-      (idx: Index, seq: Col, row: PrepareRow) => {
-        val bf = implicitly[CBF[AnyRef, Array[AnyRef]]]
-        row.setArray(
-          idx,
-          row.getConnection.createArrayOf(
-            jdbcType,
-            seq.foldLeft(bf.newBuilder)((b, x) => b += mapper(x)).result()
-          )
+    encoder[Col](JdbcType(ARRAY)) { (idx: Index, seq: Col, row: PrepareRow) =>
+      val bf = implicitly[CBF[AnyRef, Array[AnyRef]]]
+      row.setArray(
+        idx,
+        row.getConnection.createArrayOf(
+          jdbcType,
+          seq.foldLeft(bf.newBuilder)((b, x) => b += mapper(x)).result()
         )
-      }
-    )
+      )
+    }
 
   /**
    * Creates JDBC array encoder for type `T` which is already supported by
