@@ -8,7 +8,7 @@ import zio.quill.monad.ScalaFutureIOMonad
 import zio.quill.util.{ContextLogger, LoadConfig}
 
 import scala.jdk.CollectionConverters._
-import scala.compat.java8.FutureConverters._
+import scala.jdk.FutureConverters._
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -58,7 +58,7 @@ class CassandraAsyncContext[+N <: NamingStrategy](
     executionContext: ExecutionContext
   ): Result[RunActionResult] = {
     val statement = prepareAsyncAndGetStatement(cql, prepare, this, logger)
-    statement.flatMap(st => session.executeAsync(st).toCompletableFuture.toScala).map(_ => ())
+    statement.flatMap(st => session.executeAsync(st).asScala).map(_ => ())
   }
 
   def executeBatchAction(
