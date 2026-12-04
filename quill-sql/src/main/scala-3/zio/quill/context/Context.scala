@@ -44,7 +44,7 @@ import zio.quill.metaprog.etc.ColumnsFlicer
 import zio.quill.context.Execution.ElaborationBehavior
 import zio.quill.OuterSelectWrap
 import zio.quill.generic.DecodeAlternate
-import com.typesafe.scalalogging.Logger
+import zio.quill.util.ContextLogger
 import zio.quill.DynamicInsert
 import zio.quill.DynamicEntityQuery
 import zio.quill.DynamicUpdate
@@ -213,7 +213,7 @@ trait Context[+Dialect <: Idiom, +Naming <: NamingStrategy]
       case other        =>
         // Note. If we want to cross-compile to ScalaJS this will only work for the JVM variant. Have a look at ContextLog
         // in Scala2-Quill for an approach on how to do that.
-        Logger(s"Expected a single result from the query: `${sql}` but got: ${abbrevList(other)}. Only the 1st result will be returned!")
+        ContextLogger(classOf[Context[?, ?]]).underlying.error(s"Expected a single result from the query: `${sql}` but got: ${abbrevList(other)}. Only the 1st result will be returned!")
         other.head
     }
 
