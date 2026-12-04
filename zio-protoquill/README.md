@@ -185,7 +185,7 @@ Keep in mind that in ProtoQuill for these to generate compile-time queries, they
 Additionally, they can be defined using Scala 3 `given` syntax:
 ```scala
 // SchemaMeta
-inline given SchemaMeta[Person] = schemaMeta("PersonTable", name -> "nameRow")
+inline given SchemaMeta[Person] = schemaMeta("PersonTable", _.name -> "nameRow")
 
 // Insert Meta
 inline given InsertMeta[Person] = insertMeta(_.id)
