@@ -133,14 +133,16 @@ abstract class ZioJdbcUnderlyingContext[+Dialect <: SqlIdiom, +Naming <: NamingS
   def transaction[R <: Connection, E, A](f: ZIO[R, E, A]): ZIO[R, E | SQLException, A] = {
     ZIO.environment[R].flatMap(env =>
       blocking(withoutAutoCommit(
-        f.exit.flatMap {
-          case Success(value) =>
-            ZIO.succeed(env.get[Connection].commit()).as(value)
-          case Failure(cause) =>
-            ZIO.succeed(env.get[Connection].rollback()).foldCauseZIO(
-              rollbackFailCause => ZIO.failCause(cause ++ rollbackFailCause),
-              _ => ZIO.failCause(cause)
-            )
+        ZIO.uninterruptibleMask { restore =>
+          restore(f).exit.flatMap {
+            case Success(value) =>
+              sqlEffect(env.get[Connection].commit()).as(value)
+            case Failure(cause) =>
+              sqlEffect(env.get[Connection].rollback()).foldCauseZIO(
+                rollbackFailCause => ZIO.failCause(cause ++ rollbackFailCause),
+                _ => ZIO.failCause(cause)
+              )
+          }
         }.provideEnvironment(env)
       )))
   }

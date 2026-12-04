@@ -207,12 +207,13 @@ abstract class ZioJdbcContext[+Dialect <: SqlIdiom, +Naming <: NamingStrategy] e
           }
           // Once the `use` of this outer-Scoped is done, rollback the connection if needed
           _ <- ZIO.addFinalizerExit {
-            case Success(_)     => blocking(ZIO.succeed(connection.commit()))
-            case Failure(cause) => blocking(ZIO.succeed(connection.rollback()))
+            case Success(_) => ZIO.unit
+            case Failure(_) =>
+              blocking(sqlEffect(connection.rollback())).tapErrorCause(ZIO.logErrorCause("rollback() failed", _)).ignore
           }
-        } yield ()
+        } yield connection
 
-        ZIO.scoped(connection *> op)
+        ZIO.scoped(connection.flatMap(c => op.tap(_ => blocking(sqlEffect(c.commit())))))
     })
   }
 
