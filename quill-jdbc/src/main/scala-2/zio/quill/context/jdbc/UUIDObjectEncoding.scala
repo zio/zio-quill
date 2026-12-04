@@ -5,8 +5,9 @@ import java.util.UUID
 
 trait UUIDObjectEncoding {
   this: JdbcContextTypes[_, _] =>
+  protected def jdbcTypeOfUuid            = JdbcType(Types.OTHER)
   implicit val uuidEncoder: Encoder[UUID] =
-    encoder(Types.OTHER, (index, value, row) => row.setObject(index, value, Types.OTHER))
+    encoder(jdbcTypeOfUuid) { (index, value, row) => row.setObject(index, value, jdbcTypeOfUuid.code) }
   implicit val uuidDecoder: Decoder[UUID] =
     decoder((index, row, conn) => UUID.fromString(row.getObject(index).toString))
 }
