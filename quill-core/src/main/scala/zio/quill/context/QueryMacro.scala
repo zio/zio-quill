@@ -146,7 +146,7 @@ class QueryMacro(val c: MacroContext) extends ContextMacro {
               Some(${size}),
               expanded.string,
               expanded.prepare,
-              $meta.extract
+              ${c.prefix}.queryExtractor($meta, expanded.rawQueryColumns)
             )(zio.quill.context.ExecutionInfo(expanded.executionType, expanded.ast, staticTopLevelQuat), ())
            """
         case StreamQuery(UsesDefaultFetch) =>
@@ -155,7 +155,7 @@ class QueryMacro(val c: MacroContext) extends ContextMacro {
               None,
               expanded.string,
               expanded.prepare,
-              $meta.extract
+              ${c.prefix}.queryExtractor($meta, expanded.rawQueryColumns)
             )(zio.quill.context.ExecutionInfo(expanded.executionType, expanded.ast, staticTopLevelQuat), ())
            """
         case StreamQuery(DoesNotUseFetch) =>
@@ -163,7 +163,7 @@ class QueryMacro(val c: MacroContext) extends ContextMacro {
             ${c.prefix}.${TermName(method.name)}(
               expanded.string,
               expanded.prepare,
-              $meta.extract
+              ${c.prefix}.queryExtractor($meta, expanded.rawQueryColumns)
             )(zio.quill.context.ExecutionInfo(expanded.executionType, expanded.ast, staticTopLevelQuat), ())
            """
         case TranslateQuery(ExplicitOptions(argValue)) =>
@@ -194,7 +194,7 @@ class QueryMacro(val c: MacroContext) extends ContextMacro {
             ${c.prefix}.${TermName(method.name)}(
               expanded.string,
               expanded.prepare,
-              $meta.extract
+              ${c.prefix}.queryExtractor($meta, expanded.rawQueryColumns)
             )(zio.quill.context.ExecutionInfo(expanded.executionType, expanded.ast, staticTopLevelQuat), ())
            """
       }
