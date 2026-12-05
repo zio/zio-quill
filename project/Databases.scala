@@ -40,6 +40,25 @@ object Databases {
 
   val Database = Tags.Tag("database")
 
+  private val testEnvironment = Map(
+    "POSTGRES_HOST"             -> "127.0.0.1",
+    "POSTGRES_PORT"             -> "15432",
+    "POSTGRES_PASSWORD"         -> "postgres",
+    "MYSQL_HOST"                -> "127.0.0.1",
+    "MYSQL_PORT"                -> "13306",
+    "MYSQL_PASSWORD"            -> "root",
+    "SQL_SERVER_HOST"           -> "127.0.0.1",
+    "SQL_SERVER_PORT"           -> "11433",
+    "ORACLE_HOST"               -> "127.0.0.1",
+    "ORACLE_PORT"               -> "11521",
+    "CASSANDRA_HOST"            -> "127.0.0.1",
+    "CASSANDRA_PORT"            -> "19042",
+    "CASSANDRA_CONTACT_POINT_0" -> "127.0.0.1:19042",
+    "CASSANDRA_DC"              -> "datacenter1",
+    "ORIENTDB_HOST"             -> "127.0.0.1",
+    "ORIENTDB_PORT"             -> "12424"
+  )
+
   private def container(key: TaskKey[String], service: String): Setting[?] =
     key := Def.uncached(Def.task(startContainer(streams.value.log, service)).tag(Database).value)
 
@@ -87,7 +106,7 @@ object Databases {
   )
 
   def testsNeed(databases: TaskKey[Unit]*): Seq[Setting[?]] =
-    Seq(testOnly, testQuick).map { testTask =>
+    (Test / envVars := Def.uncached((Test / envVars).value ++ testEnvironment)) +: Seq(test, testSelected, testQuick).map { testTask =>
       Test / testTask / testExecution := Def.uncached(
         (Test / testTask / testExecution).dependsOn(databases.map(ThisBuild / _) *).value
       )

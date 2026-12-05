@@ -84,10 +84,6 @@ lazy val ciSettings: Seq[Setting[?]] = Seq(
                 |export SCALA_VERSION
                 |echo "SCALA_VERSION='$SCALA_VERSION'"
                 |./build/build.sh "$MODULE"""".stripMargin
-            ),
-            env = Map(
-              "POSTGRES_PASSWORD" -> "postgres",
-              "MYSQL_PASSWORD"    -> "root"
             )
           )
         )

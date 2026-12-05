@@ -8,26 +8,7 @@ Instructions on how to contribute to Quill project.
 ## Building the project
 
 You need [sbt](https://www.scala-sbt.org/), [Docker](https://docs.docker.com/engine/installation/) with Docker Compose,
-and the database clients `psql`, `mysql` and `sqlite3`. The tests read the database addresses from environment variables:
-
-```bash
-export CASSANDRA_HOST=127.0.0.1
-export CASSANDRA_PORT=19042
-export CASSANDRA_CONTACT_POINT_0=127.0.0.1:19042
-export CASSANDRA_DC=datacenter1
-export MYSQL_HOST=127.0.0.1
-export MYSQL_PORT=13306
-export MYSQL_PASSWORD=root
-export POSTGRES_HOST=127.0.0.1
-export POSTGRES_PORT=15432
-export POSTGRES_PASSWORD=postgres
-export SQL_SERVER_HOST=127.0.0.1
-export SQL_SERVER_PORT=11433
-export ORIENTDB_HOST=127.0.0.1
-export ORIENTDB_PORT=12424
-export ORACLE_HOST=127.0.0.1
-export ORACLE_PORT=11521
-```
+and the database clients `psql`, `mysql` and `sqlite3`.
 
 When you run the tests of a module, sbt starts the containers of the databases it needs and loads the test schemas.
 On Apple Silicon, `export COMPOSE_FILE=docker-compose-m1.yml` so that Docker Compose uses the ARM images.
