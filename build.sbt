@@ -547,20 +547,21 @@ lazy val `quill-jdbc-zio` =
         "dev.zio"       %% "zio-json"   % "1.1.3"
       ),
       Test / testGrouping := Def.uncached {
+        val environment = (Test / envVars).value
         (Test / definedTests).value map { test =>
           if (test.name endsWith "IntegrationSpec")
             Tests.Group(
               name = test.name,
               tests = Seq(test),
               runPolicy = Tests.SubProcess(
-                ForkOptions().withRunJVMOptions(Vector("-Xmx200m"))
+                ForkOptions().withEnvVars(environment).withRunJVMOptions(Vector("-Xmx200m"))
               )
             )
           else
             Tests.Group(
               name = test.name,
               tests = Seq(test),
-              runPolicy = Tests.SubProcess(ForkOptions())
+              runPolicy = Tests.SubProcess(ForkOptions().withEnvVars(environment))
             ) // .withRunJVMOptions(Vector("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005"))
         }
       }
