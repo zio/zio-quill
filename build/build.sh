@@ -26,6 +26,7 @@ export ORIENTDB_PORT=12424
 export JAVA_OPTS="-Dquill.macro.log=false -Dquill.scala.version=$SCALA_VERSION -Xms3g -Xmx3g -Xss5m -XX:ReservedCodeCacheSize=256m -XX:+TieredCompilation"
 
 modules=$1
+targets=${2:-test}
 echo "Start build modules: $modules"
 
 
@@ -68,26 +69,26 @@ function base_build() {
     echo "build.sh =:> Base Build Specified"
     export JAVA_OPTS="-Dquill.macro.log=false -Dquill.scala.version=$SCALA_VERSION -Xms4g -Xmx4g -Xss10m -XX:ReservedCodeCacheSize=256m -XX:+TieredCompilation "
     echo "build.sh =:> Starting Base Build Primary"
-    sbt -Dmodules=base $SBT_ARGS test
+    sbt -Dmodules=base $SBT_ARGS $targets
 }
 
 function db_build() {
     echo "build.sh =:> DB Build Specified"
     export JAVA_OPTS="-Dquill.macro.log=false -Dquill.scala.version=$SCALA_VERSION -Xms4g -Xmx4g -Xss10m -XX:ReservedCodeCacheSize=256m -XX:+TieredCompilation "
     echo "build.sh =:> Starting DB Build Primary"
-    ./build/aware_run.sh "sbt -Dmodules=base,db $SBT_ARGS test"
+    ./build/aware_run.sh "sbt -Dmodules=base,db $SBT_ARGS $targets"
 }
 
 function codegen_build() {
     echo "build.sh =:> Codegen Build Specified"
     echo "build.sh =:> Starting Codegen Build Primary"
-    sbt -Dmodules=codegen $SBT_ARGS test
+    sbt -Dmodules=codegen $SBT_ARGS $targets
 }
 
 function bigdata_build() {
     echo "build.sh =:> BigData Build Specified"
     echo "build.sh =:> Starting BigData Build Primary"
-    sbt -Dmodules=bigdata $SBT_ARGS test
+    sbt -Dmodules=bigdata $SBT_ARGS $targets
 }
 
 function full_build() {

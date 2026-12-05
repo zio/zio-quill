@@ -67,7 +67,20 @@ lazy val ciSettings: Seq[Setting[?]] = Seq(
         strategy = Some(
           Strategy(
             matrix = Map(
-              "build" -> ("3.x base" :: List("db", "codegen", "bigdata").map(module => s"2.13.x $module"))
+              "build" -> List(
+                "3.x base",
+                "2.13.x base",
+                "2.13.x db quill-jdbc/test quill-jdbc-test-h2/test",
+                "2.13.x db quill-jdbc-test-postgres/test quill-doobie/test",
+                "2.13.x db quill-jdbc-test-mysql/test",
+                "2.13.x db quill-jdbc-test-oracle/test",
+                "2.13.x db quill-jdbc-test-sqlserver/test",
+                "2.13.x db quill-jdbc-test-sqlite/test",
+                "2.13.x db quill-jdbc-zio/test",
+                "2.13.x codegen",
+                "2.13.x bigdata quill-cassandra/test quill-cassandra-zio/test quill-cassandra-pekko/test",
+                "2.13.x bigdata quill-orientdb/test quill-spark/test"
+              )
             ),
             failFast = false
           )
@@ -80,10 +93,10 @@ lazy val ciSettings: Seq[Setting[?]] = Seq(
           Step.SingleStep(
             name = "Build modules",
             run = Some(
-              """read -r SCALA_VERSION MODULE <<< "${{ matrix.build }}"
+              """read -r SCALA_VERSION MODULE TARGETS <<< "${{ matrix.build }}"
                 |export SCALA_VERSION
                 |echo "SCALA_VERSION='$SCALA_VERSION'"
-                |./build/build.sh "$MODULE"""".stripMargin
+                |./build/build.sh "$MODULE" "${TARGETS:-test}"""".stripMargin
             ),
             env = Map(
               "POSTGRES_PASSWORD" -> "postgres",
