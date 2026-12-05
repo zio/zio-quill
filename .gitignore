@@ -48,4 +48,3 @@ project/.bloop/
 .history
 metals.sbt
 website/docs/
-sqlline/

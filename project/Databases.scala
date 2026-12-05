@@ -18,6 +18,8 @@ object Databases {
   val sqliteReady    = taskKey[Unit]("Creates the SQLite test databases")
   val orientDbReady  = taskKey[Unit]("Starts the OrientDB container")
 
+  val sqllineClasspath = taskKey[String]("Downloads sqlline and the Oracle JDBC driver and returns their classpath")
+
   private def run(log: Logger, script: String): Unit = {
     val exitCode =
       Process(Seq("bash", "-c", s". build/setup_db_scripts.sh && $script")) ! ProcessLogger(log.info(_), log.warn(_))
@@ -53,9 +55,19 @@ object Databases {
       sqlServerContainer.value
       run(streams.value.log, setupInContainer("sqlserver", "$SQL_SERVER_SCRIPT", "sqlserver-schema.sql", "setup_sqlserver"))
     },
+    sqllineClasspath := Def.uncached {
+      val resolution = (LocalRootProject / dependencyResolution).value
+      val directory  = (ThisBuild / baseDirectory).value / "target" / "sqlline"
+      val log        = streams.value.log
+      Seq(
+        "sqlline"          % "sqlline" % "1.12.0",
+        "com.oracle.ojdbc" % "ojdbc8"  % "19.3.0.0"
+      ).flatMap(module => resolution.retrieve(module, None, directory, log).fold(w => throw w.resolveException, identity))
+        .mkString(java.io.File.pathSeparator)
+    },
     oracleReady := {
       oracleContainer.value
-      run(streams.value.log, "download_sqlline sqlline && setup_oracle 127.0.0.1 11521 sqlline")
+      run(streams.value.log, s"setup_oracle 127.0.0.1 11521 ${sqllineClasspath.value}")
     },
     cassandraReady := {
       cassandraContainer.value

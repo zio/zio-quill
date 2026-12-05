@@ -137,7 +137,7 @@ function setup_sqlserver() {
 # before the database instance is open.
 
 function setup_oracle() {
-    local classpath="$3/sqlline.jar:$3/ojdbc.jar"
+    local classpath="$3"
     local url="jdbc:oracle:thin:@$1:$2:xe"
 
     for attempt in $(seq 60); do
@@ -170,12 +170,6 @@ function setup_oracle() {
 
     echo "Connected to Oracle"
     sleep 2
-}
-
-function download_sqlline() {
-  mkdir -p $1
-  [ -f $1/sqlline.jar ] || curl -fsSL --retry 5 'https://repo1.maven.org/maven2/sqlline/sqlline/1.12.0/sqlline-1.12.0-jar-with-dependencies.jar' -o $1/sqlline.jar
-  [ -f $1/ojdbc.jar ] || curl -fsSL --retry 5 'https://repo1.maven.org/maven2/com/oracle/ojdbc/ojdbc8/19.3.0.0/ojdbc8-19.3.0.0.jar' -o $1/ojdbc.jar
 }
 
 function send_script() {
