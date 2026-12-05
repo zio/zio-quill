@@ -172,6 +172,12 @@ function setup_oracle() {
     sleep 2
 }
 
+function download_sqlline() {
+  mkdir -p $1
+  [ -f $1/sqlline.jar ] || curl -fsSL --retry 5 'https://repo1.maven.org/maven2/sqlline/sqlline/1.12.0/sqlline-1.12.0-jar-with-dependencies.jar' -o $1/sqlline.jar
+  [ -f $1/ojdbc.jar ] || curl -fsSL --retry 5 'https://repo1.maven.org/maven2/com/oracle/ojdbc/ojdbc8/19.3.0.0/ojdbc8-19.3.0.0.jar' -o $1/ojdbc.jar
+}
+
 function send_script() {
   echo "Send Script Args: 1: $1 - 2 $2 - 3: $3"
   docker cp $2 "$(docker compose ps -q $1)":/$3

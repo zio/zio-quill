@@ -64,101 +64,6 @@ export -f docker_stats
 
 export SBT_ARGS="++$SCALA_VERSION"
 
-function wait_for_databases() {
-    local parallel_sbt="${1:-sbt -Dmodules=base $SBT_ARGS test}"
-    show_mem
-
-    #sbt scalafmtAll
-    #sbt scalafmtCheckAll
-
-    # Start sbt compilation and database setup in parallel
-    echo "build.sh =:> Base Compile in wait_for_databases"
-    $parallel_sbt & COMPILE=$!
-    ./build/setup_databases.sh & SETUP=$!
-
-    # Wait on database setup. If it has failed then kill compilation process and exit with error
-    wait $SETUP
-
-    if [[ "$?" != "0" ]]; then
-       echo "build.sh =:> Database setup failed"
-       sleep 10
-       kill -9 $COMPILE
-       exit 1
-    fi
-
-    echo "build.sh =:> Database Setup is finished, waiting for the compilation of core module"
-
-    wait $COMPILE
-    if [[ "$?" != "0" ]]; then
-       echo "build.sh =:> Compilation of core module has failed"
-       sleep 10
-       exit 1
-    fi
-
-    echo "build.sh =:> Database Setup is finished"
-    show_mem
-}
-
-function wait_for_mysql_postgres() {
-    show_mem
-
-    #sbt scalafmtAll
-    #sbt scalafmtCheckAll
-
-    # Start sbt compilation and database setup in parallel
-    echo "build.sh =:> Base Compile in wait_for_mysql_postgres"
-    sbt -Dmodules=base $SBT_ARGS  test & COMPILE=$!
-    ./build/setup_mysql_postgres_databases.sh & SETUP=$!
-
-    # Wait on database setup. If it has failed then kill compilation process and exit with error
-    wait $SETUP
-
-    if [[ "$?" != "0" ]]; then
-       echo "build.sh =:> Database setup failed"
-       sleep 10
-       kill -9 $COMPILE
-       exit 1
-    fi
-    echo "build.sh =:> Database Setup is finished, waiting for the compilation of core module"
-
-    wait $COMPILE
-    if [[ "$?" != "0" ]]; then
-       echo "build.sh =:> Compilation of core module has failed"
-       sleep 10
-       exit 1
-    fi
-
-    echo "build.sh =:> Database Setup is finished"
-    show_mem
-}
-
-function wait_for_bigdata() {
-    show_mem
-
-    sbt scalafmtAll
-    sbt scalafmtCheckAll
-    sbt $SBT_ARGS quill-core/Test/compile & COMPILE=$!
-    ./build/setup_bigdata.sh & SETUP=$!
-
-    wait $SETUP
-    if [[ "$?" != "0" ]]; then
-       echo "build.sh =:> BigData Database setup failed"
-       sleep 10
-       kill -9 $COMPILE
-       exit 1
-    fi
-
-    wait $COMPILE
-    if [[ "$?" != "0" ]]; then
-       echo "build.sh =:> Compilation of core module has failed"
-       sleep 10
-       exit 1
-    fi
-
-    echo "build.sh =:> BigData Database Setup is finished"
-    show_mem
-}
-
 function base_build() {
     echo "build.sh =:> Base Build Specified"
     export JAVA_OPTS="-Dquill.macro.log=false -Dquill.scala.version=$SCALA_VERSION -Xms4g -Xmx4g -Xss10m -XX:ReservedCodeCacheSize=256m -XX:+TieredCompilation "
@@ -168,31 +73,25 @@ function base_build() {
 
 function db_build() {
     echo "build.sh =:> DB Build Specified"
-    wait_for_databases
     export JAVA_OPTS="-Dquill.macro.log=false -Dquill.scala.version=$SCALA_VERSION -Xms4g -Xmx4g -Xss10m -XX:ReservedCodeCacheSize=256m -XX:+TieredCompilation "
     echo "build.sh =:> Starting DB Build Primary"
-    ./build/aware_run.sh "sbt -Dmodules=db $SBT_ARGS test"
+    ./build/aware_run.sh "sbt -Dmodules=base,db $SBT_ARGS test"
 }
 
 function codegen_build() {
     echo "build.sh =:> Codegen Build Specified"
-    # The base tests already run in the db build
-    wait_for_databases "sbt -Dmodules=codegen $SBT_ARGS Test/compile"
     echo "build.sh =:> Starting Codegen Build Primary"
     sbt -Dmodules=codegen $SBT_ARGS test
 }
 
 function bigdata_build() {
     echo "build.sh =:> BigData Build Specified"
-    wait_for_bigdata
     echo "build.sh =:> Starting BigData Build Primary"
     sbt -Dmodules=bigdata $SBT_ARGS test
 }
 
 function full_build() {
     echo "build.sh =:> Full Build Specified"
-    wait_for_databases
-    wait_for_bigdata
     echo "build.sh =:> Starting Full Build Primary"
     sbt $SBT_ARGS test
 }

@@ -1,0 +1,74 @@
+import sbt.*
+import sbt.Keys.*
+
+import scala.sys.process.{Process, ProcessLogger}
+
+object Databases {
+  val postgresContainer  = taskKey[String]("Starts the Postgres container and returns its instance id")
+  val mysqlContainer     = taskKey[String]("Starts the MySQL container and returns its instance id")
+  val sqlServerContainer = taskKey[String]("Starts the SQL Server container and returns its instance id")
+  val oracleContainer    = taskKey[String]("Starts the Oracle container and returns its instance id")
+  val cassandraContainer = taskKey[String]("Starts the Cassandra container and returns its instance id")
+
+  val postgresReady  = taskKey[Unit]("Loads the test schema into the Postgres container")
+  val mysqlReady     = taskKey[Unit]("Loads the test schema into the MySQL container")
+  val sqlServerReady = taskKey[Unit]("Loads the test schema into the SQL Server container")
+  val oracleReady    = taskKey[Unit]("Loads the test schema into the Oracle container")
+  val cassandraReady = taskKey[Unit]("Loads the test schema into the Cassandra container")
+  val sqliteReady    = taskKey[Unit]("Creates the SQLite test databases")
+  val orientDbReady  = taskKey[Unit]("Starts the OrientDB container")
+
+  private def run(log: Logger, script: String): Unit = {
+    val exitCode =
+      Process(Seq("bash", "-c", s". build/setup_db_scripts.sh && $script")) ! ProcessLogger(log.info(_), log.warn(_))
+    if (exitCode != 0) sys.error(s"Database setup failed: $script")
+  }
+
+  private def startContainer(log: Logger, service: String): String = {
+    run(log, s"docker compose up -d $service")
+    Process(
+      Seq("bash", "-c", s"docker inspect -f '{{.Id}} {{.State.StartedAt}}' $$(docker compose ps -q $service)")
+    ).!!.trim
+  }
+
+  private def setupInContainer(service: String, schema: String, schemaFile: String, setup: String): String =
+    s"""send_script $service $schema $schemaFile && send_script $service build/setup_db_scripts.sh setup_db_scripts.sh &&
+       |docker compose exec -T $service bash -c ". setup_db_scripts.sh && $setup 127.0.0.1 $schemaFile"""".stripMargin
+
+  val buildSettings: Seq[Setting[?]] = Seq(
+    postgresContainer  := Def.uncached(startContainer(streams.value.log, "postgres")),
+    mysqlContainer     := Def.uncached(startContainer(streams.value.log, "mysql")),
+    sqlServerContainer := Def.uncached(startContainer(streams.value.log, "sqlserver")),
+    oracleContainer    := Def.uncached(startContainer(streams.value.log, "oracle")),
+    cassandraContainer := Def.uncached(startContainer(streams.value.log, "cassandra")),
+    postgresReady      := {
+      postgresContainer.value
+      run(streams.value.log, "setup_postgres 127.0.0.1 15432")
+    },
+    mysqlReady := {
+      mysqlContainer.value
+      run(streams.value.log, "setup_mysql 127.0.0.1 13306")
+    },
+    sqlServerReady := {
+      sqlServerContainer.value
+      run(streams.value.log, setupInContainer("sqlserver", "$SQL_SERVER_SCRIPT", "sqlserver-schema.sql", "setup_sqlserver"))
+    },
+    oracleReady := {
+      oracleContainer.value
+      run(streams.value.log, "download_sqlline sqlline && setup_oracle 127.0.0.1 11521 sqlline")
+    },
+    cassandraReady := {
+      cassandraContainer.value
+      run(streams.value.log, setupInContainer("cassandra", "$CASSANDRA_SCRIPT", "cassandra-schema.cql", "setup_cassandra"))
+    },
+    sqliteReady   := Def.uncached(run(streams.value.log, "setup_sqlite")),
+    orientDbReady := Def.uncached(run(streams.value.log, "docker compose up -d orientdb"))
+  )
+
+  def testsNeed(databases: TaskKey[Unit]*): Seq[Setting[?]] =
+    Seq(testOnly, testQuick).map { testTask =>
+      Test / testTask / testExecution := Def.uncached(
+        (Test / testTask / testExecution).dependsOn(databases.map(ThisBuild / _) *).value
+      )
+    }
+}
