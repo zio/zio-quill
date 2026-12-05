@@ -59,6 +59,10 @@ object Databases {
     "ORIENTDB_PORT"             -> "12424"
   )
 
+  private val databases = Seq(postgresReady, mysqlReady, sqlServerReady, oracleReady, cassandraReady, sqliteReady, orientDbReady)
+
+  private def testTag(database: TaskKey[Unit]): Tags.Tag = Tags.Tag(database.key.label)
+
   private def container(key: TaskKey[String], service: String, schemaFiles: String*): Setting[?] =
     key := Def.uncached(Def.task {
       val base   = (ThisBuild / baseDirectory).value
@@ -76,6 +80,7 @@ object Databases {
     Global / concurrentRestrictions ~= (_.map { rule =>
       Tags.customLimit(tags => rule(tags.updated(Tags.All, Tags.getInt(tags, Tags.All) - Tags.getInt(tags, Database))))
     }),
+    Global / concurrentRestrictions ++= databases.map(database => Tags.limit(testTag(database), 1)),
     container(
       postgresContainer,
       "postgres",
@@ -115,9 +120,12 @@ object Databases {
   )
 
   def testsNeed(databases: TaskKey[Unit]*): Seq[Setting[?]] =
-    (Test / envVars := Def.uncached((Test / envVars).value ++ testEnvironment)) +: Seq(test, testSelected, testQuick).map { testTask =>
-      Test / testTask / testExecution := Def.uncached(
-        (Test / testTask / testExecution).dependsOn(databases.map(ThisBuild / _) *).value
+    (Test / envVars := Def.uncached((Test / envVars).value ++ testEnvironment)) +: Seq(test, testSelected, testQuick).flatMap { testTask =>
+      Seq(
+        Test / testTask / testExecution := Def.uncached(
+          (Test / testTask / testExecution).dependsOn(databases.map(ThisBuild / _) *).value
+        ),
+        Test / testTask / tags ++= databases.map(database => testTag(database) -> 1)
       )
     }
 }
