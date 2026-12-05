@@ -9,6 +9,7 @@ object Databases {
   val sqlServerContainer = taskKey[String]("Starts the SQL Server container and returns its instance id")
   val oracleContainer    = taskKey[String]("Starts the Oracle container and returns its instance id")
   val cassandraContainer = taskKey[String]("Starts the Cassandra container and returns its instance id")
+  val orientDbContainer  = taskKey[String]("Starts the OrientDB container and returns its instance id")
 
   val postgresReady  = taskKey[Unit]("Loads the test schema into the Postgres container")
   val mysqlReady     = taskKey[Unit]("Loads the test schema into the MySQL container")
@@ -57,6 +58,7 @@ object Databases {
     container(sqlServerContainer, "sqlserver"),
     container(oracleContainer, "oracle"),
     container(cassandraContainer, "cassandra"),
+    container(orientDbContainer, "orientdb"),
     ready(postgresReady, postgresContainer, Def.task("setup_postgres 127.0.0.1 15432")),
     ready(mysqlReady, mysqlContainer, Def.task("setup_mysql 127.0.0.1 13306")),
     ready(
@@ -81,7 +83,7 @@ object Databases {
         .mkString(java.io.File.pathSeparator)
     },
     sqliteReady   := Def.uncached(Def.task(run(streams.value.log, "setup_sqlite")).tag(Database).value),
-    orientDbReady := Def.uncached(Def.task(run(streams.value.log, "docker compose up -d orientdb")).tag(Database).value)
+    orientDbReady := Def.uncached { orientDbContainer.value; () }
   )
 
   def testsNeed(databases: TaskKey[Unit]*): Seq[Setting[?]] =
