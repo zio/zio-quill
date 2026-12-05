@@ -18,11 +18,6 @@ On Apple Silicon, `export COMPOSE_FILE=docker-compose-m1.yml` so that Docker Com
 The Scala.js targets are disabled by default, use `sbt "project quill-with-js"` to enable them.
 The CI build also sets this `project quill-with-js` to force the Scala.js compilation.
 
-## Changing database schema
-
-The schema is loaded once per container. After changing a schema file, run `docker compose down` so that the next test
-run starts fresh containers.
-
 ## Tests
 
 ### Running tests

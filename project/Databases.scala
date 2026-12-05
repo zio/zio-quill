@@ -21,14 +21,14 @@ object Databases {
 
   val sqllineClasspath = taskKey[String]("Downloads sqlline and the Oracle JDBC driver and returns their classpath")
 
-  private def run(log: Logger, script: String): Unit = {
-    val exitCode =
-      Process(Seq("bash", "-c", s". build/setup_db_scripts.sh && $script")) ! ProcessLogger(log.info(_), log.warn(_))
+  private def run(log: Logger, script: String, environment: (String, String)*): Unit = {
+    val exitCode = Process(Seq("bash", "-c", s". build/setup_db_scripts.sh && $script"), None, environment *) !
+      ProcessLogger(log.info(_), log.warn(_))
     if (exitCode != 0) sys.error(s"Database setup failed: $script")
   }
 
-  private def startContainer(log: Logger, service: String): String = {
-    run(log, s"docker compose up -d $service")
+  private def startContainer(log: Logger, service: String, schema: String): String = {
+    run(log, s"docker compose up -d $service", "QUILL_SCHEMA" -> schema)
     Process(
       Seq("bash", "-c", s"docker inspect -f '{{.Id}} {{.State.StartedAt}}' $$(docker compose ps -q $service)")
     ).!!.trim
@@ -59,8 +59,12 @@ object Databases {
     "ORIENTDB_PORT"             -> "12424"
   )
 
-  private def container(key: TaskKey[String], service: String): Setting[?] =
-    key := Def.uncached(Def.task(startContainer(streams.value.log, service)).tag(Database).value)
+  private def container(key: TaskKey[String], service: String, schemaFiles: String*): Setting[?] =
+    key := Def.uncached(Def.task {
+      val base   = (ThisBuild / baseDirectory).value
+      val schema = (("build/setup_db_scripts.sh" +: schemaFiles).map(file => Hash.toHex(Hash(base / file)))).mkString
+      startContainer(streams.value.log, service, schema)
+    }.tag(Database).value)
 
   private def ready(key: TaskKey[Unit], container: TaskKey[String], script: Def.Initialize[Task[String]]): Setting[?] =
     key := Def.uncached(Def.cachedTask {
@@ -72,11 +76,16 @@ object Databases {
     Global / concurrentRestrictions ~= (_.map { rule =>
       Tags.customLimit(tags => rule(tags.updated(Tags.All, Tags.getInt(tags, Tags.All) - Tags.getInt(tags, Database))))
     }),
-    container(postgresContainer, "postgres"),
-    container(mysqlContainer, "mysql"),
-    container(sqlServerContainer, "sqlserver"),
-    container(oracleContainer, "oracle"),
-    container(cassandraContainer, "cassandra"),
+    container(
+      postgresContainer,
+      "postgres",
+      "quill-sql-test/src/test/sql/postgres-schema.sql",
+      "quill-sql-test/src/test/sql/postgres-doobie-schema.sql"
+    ),
+    container(mysqlContainer, "mysql", "quill-sql-test/src/test/sql/mysql-schema.sql"),
+    container(sqlServerContainer, "sqlserver", "quill-sql-test/src/test/sql/sqlserver-schema.sql"),
+    container(oracleContainer, "oracle", "quill-sql-test/src/test/sql/oracle-schema.sql"),
+    container(cassandraContainer, "cassandra", "quill-cassandra/src/test/cql/cassandra-schema.cql"),
     container(orientDbContainer, "orientdb"),
     ready(postgresReady, postgresContainer, Def.task("setup_postgres 127.0.0.1 15432")),
     ready(mysqlReady, mysqlContainer, Def.task("setup_mysql 127.0.0.1 13306")),
