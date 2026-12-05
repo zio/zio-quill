@@ -18,7 +18,12 @@ function get_host() {
 }
 # usage: setup_x <script>
 
+function require_command() {
+    command -v "$1" > /dev/null || { echo "$1 is not installed" >&2; return 1; }
+}
+
 function setup_sqlite() {
+    require_command sqlite3 || return 1
     # DB File in quill-jdbc
     echo "Creating sqlite DB File"
     DB_FILE=quill-jdbc/quill_test.db
@@ -40,6 +45,7 @@ function setup_sqlite() {
 }
 
 function setup_mysql() {
+    require_command mysql || return 1
     port=$2
     password=''
     if [ -z "$port" ]; then
@@ -79,6 +85,7 @@ function setup_mysql() {
 }
 
 function setup_postgres() {
+    require_command psql || return 1
     port=$2
     host=$1
     if [ -z "$port" ]; then
@@ -137,7 +144,7 @@ function setup_sqlserver() {
 # before the database instance is open.
 
 function setup_oracle() {
-    local classpath="$3/sqlline.jar:$3/ojdbc.jar"
+    local classpath="$3"
     local url="jdbc:oracle:thin:@$1:$2:xe"
 
     for attempt in $(seq 60); do
@@ -177,6 +184,7 @@ function send_script() {
   docker cp $2 "$(docker compose ps -q $1)":/$3
 }
 
+export -f require_command
 export -f setup_sqlite
 export -f setup_mysql
 export -f setup_postgres
