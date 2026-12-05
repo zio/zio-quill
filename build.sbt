@@ -605,17 +605,15 @@ lazy val `quill-cassandra-zio` =
     .dependsOn(`quill-zio` % "compile->compile;test->test")
     .enablePlugins(MimaPlugin)
 
-val pekkoVersion = "1.7.1"
-
 lazy val `quill-cassandra-pekko` =
   (project in file("quill-cassandra-pekko"))
     .settings(commonSettings *)
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq(
-        "org.apache.pekko" %% "pekko-connectors-cassandra" % "1.3.0",
-        "org.apache.pekko" %% "pekko-stream"               % pekkoVersion,
-        "org.apache.pekko" %% "pekko-testkit"              % pekkoVersion % Test
+        ("org.apache.pekko" %% "pekko-bom"                  % "2.0.0").pomOnly(),
+        "org.apache.pekko"  %% "pekko-connectors-cassandra" % "2.0.0",
+        "org.apache.pekko"  %% "pekko-testkit"              % "*" % Test
       )
     )
     .dependsOn(`quill-cassandra` % "compile->compile;test->test")
