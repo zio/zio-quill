@@ -37,24 +37,32 @@ object Databases {
     s"""send_script $service $schema $schemaFile && send_script $service build/setup_db_scripts.sh setup_db_scripts.sh &&
        |docker compose exec -T $service bash -c ". setup_db_scripts.sh && $setup 127.0.0.1 $schemaFile"""".stripMargin
 
+  val Database = Tags.Tag("database")
+
+  private def container(service: String): Def.Initialize[Task[String]] =
+    Def.task(startContainer(streams.value.log, service)).tag(Database)
+
   val buildSettings: Seq[Setting[?]] = Seq(
-    postgresContainer  := Def.uncached(startContainer(streams.value.log, "postgres")),
-    mysqlContainer     := Def.uncached(startContainer(streams.value.log, "mysql")),
-    sqlServerContainer := Def.uncached(startContainer(streams.value.log, "sqlserver")),
-    oracleContainer    := Def.uncached(startContainer(streams.value.log, "oracle")),
-    cassandraContainer := Def.uncached(startContainer(streams.value.log, "cassandra")),
-    postgresReady      := {
+    Global / concurrentRestrictions ~= (_.map { rule =>
+      Tags.customLimit(tags => rule(tags.updated(Tags.All, Tags.getInt(tags, Tags.All) - Tags.getInt(tags, Database))))
+    }),
+    postgresContainer  := Def.uncached(container("postgres").value),
+    mysqlContainer     := Def.uncached(container("mysql").value),
+    sqlServerContainer := Def.uncached(container("sqlserver").value),
+    oracleContainer    := Def.uncached(container("oracle").value),
+    cassandraContainer := Def.uncached(container("cassandra").value),
+    postgresReady      := Def.uncached(Def.cachedTask {
       postgresContainer.value
       run(streams.value.log, "setup_postgres 127.0.0.1 15432")
-    },
-    mysqlReady := {
+    }.tag(Database).value),
+    mysqlReady := Def.uncached(Def.cachedTask {
       mysqlContainer.value
       run(streams.value.log, "setup_mysql 127.0.0.1 13306")
-    },
-    sqlServerReady := {
+    }.tag(Database).value),
+    sqlServerReady := Def.uncached(Def.cachedTask {
       sqlServerContainer.value
       run(streams.value.log, setupInContainer("sqlserver", "$SQL_SERVER_SCRIPT", "sqlserver-schema.sql", "setup_sqlserver"))
-    },
+    }.tag(Database).value),
     sqllineClasspath := Def.uncached {
       val resolution = (LocalRootProject / dependencyResolution).value
       val directory  = (ThisBuild / baseDirectory).value / "target" / "sqlline"
@@ -65,16 +73,16 @@ object Databases {
       ).flatMap(module => resolution.retrieve(module, None, directory, log).fold(w => throw w.resolveException, identity))
         .mkString(java.io.File.pathSeparator)
     },
-    oracleReady := {
+    oracleReady := Def.uncached(Def.cachedTask {
       oracleContainer.value
       run(streams.value.log, s"setup_oracle 127.0.0.1 11521 ${sqllineClasspath.value}")
-    },
-    cassandraReady := {
+    }.tag(Database).value),
+    cassandraReady := Def.uncached(Def.cachedTask {
       cassandraContainer.value
       run(streams.value.log, setupInContainer("cassandra", "$CASSANDRA_SCRIPT", "cassandra-schema.cql", "setup_cassandra"))
-    },
-    sqliteReady   := Def.uncached(run(streams.value.log, "setup_sqlite")),
-    orientDbReady := Def.uncached(run(streams.value.log, "docker compose up -d orientdb"))
+    }.tag(Database).value),
+    sqliteReady   := Def.uncached(Def.task(run(streams.value.log, "setup_sqlite")).tag(Database).value),
+    orientDbReady := Def.uncached(Def.task(run(streams.value.log, "docker compose up -d orientdb")).tag(Database).value)
   )
 
   def testsNeed(databases: TaskKey[Unit]*): Seq[Setting[?]] =
