@@ -62,6 +62,16 @@ class SQLServerDialectSpec extends Spec {
       ctx.run(qr4.filter(t => true).filter(t => false).map(t => (t.i, false, true))).string mustEqual
         "SELECT t.i AS _1, 0 AS _2, 1 AS _3 FROM TestEntity4 t WHERE 1 = 1 AND 1 = 0"
     }
+    "isEmpty on an optional boolean" - {
+      "as an expression" in {
+        ctx.run(qr4.filter(t => lift(Option.empty[Boolean]).isEmpty)).string mustEqual
+          "SELECT t.i FROM TestEntity4 t WHERE ? IS NULL"
+      }
+      "as a value" in {
+        ctx.run(qr4.map(t => lift(Option.empty[Boolean]).isEmpty)).string mustEqual
+          "SELECT CASE WHEN ? IS NULL THEN 1 ELSE 0 END FROM TestEntity4 t"
+      }
+    }
     "if" - {
       "simple booleans" in {
         val q = quote {
