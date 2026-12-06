@@ -1,4 +1,6 @@
 <configuration>
+	<statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
+	
 	<appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
 		<encoder>
 			<pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n%ex
@@ -6,7 +8,7 @@
 		</encoder>
 	</appender>
 
-	<!-- <logger name="io.getquill" level="DEBUG" /> -->
+	<!-- <logger name="zio.quill" level="DEBUG" /> -->
 
 	<root level="WARN">
 		<appender-ref ref="STDOUT" />
