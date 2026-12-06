@@ -1368,6 +1368,11 @@ class QuotationSpec extends Spec {
         }
         quote(unquote(q)).ast mustEqual UnaryOperation(SetOperator.`isEmpty`, Entity("TestEntity", Nil, TestEntityQuat))
       }
+      "isEmpty/nonEmpty on liftQuery" in {
+        val values = Set(1, 2)
+        "quote(liftQuery(values).isEmpty)" mustNot compile
+        "quote(liftQuery(values).nonEmpty)" mustNot compile
+      }
       "toUpperCase" in {
         val q = quote {
           qr1.map(t => t.s.toUpperCase)
