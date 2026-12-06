@@ -8,9 +8,10 @@ import zio.quill.context.cassandra.util.FutureConversions._
 import zio.quill.monad.ScalaFutureIOMonad
 import zio.quill.util.{ContextLogger, LoadConfig}
 
-import scala.compat.java8.FutureConverters._
-import scala.concurrent.{ExecutionContext, Future}
 import scala.jdk.CollectionConverters._
+import scala.jdk.FutureConverters._
+
+import scala.concurrent.{ExecutionContext, Future}
 
 class CassandraAsyncContext[+N <: NamingStrategy](
   naming: N,
@@ -58,7 +59,7 @@ class CassandraAsyncContext[+N <: NamingStrategy](
     executionContext: ExecutionContext
   ): Result[RunActionResult] = {
     val statement = prepareAsyncAndGetStatement(cql, prepare, this, logger)
-    statement.flatMap(st => session.executeAsync(st).toCompletableFuture.toScala)
+    statement.flatMap(st => session.executeAsync(st).asScala)
   }
 
   def executeBatchAction(

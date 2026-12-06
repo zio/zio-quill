@@ -9,7 +9,7 @@ import zio.quill.{NamingStrategy, ReturnAction}
 import zio.Exit.{Failure, Success}
 import zio.ZIO.blocking
 import zio.stream.ZStream
-import zio.{Cause, Scope, StackTrace, ZIO}
+import zio.{Scope, ZIO}
 
 import java.sql.{Array => _, _}
 import javax.sql.DataSource
@@ -123,18 +123,16 @@ abstract class ZioJdbcUnderlyingContext[+Dialect <: SqlIdiom, +Naming <: NamingS
       .flatMap(env =>
         blocking(
           withoutAutoCommit(
-            f.onExit {
-              case Success(_) =>
-                ZIO.succeed(env.get[Connection].commit())
-              case Failure(cause) =>
-                ZIO
-                  .succeed(env.get[Connection].rollback())
-                  .foldCauseZIO(
-                    // NOTE: cause.flatMap(Cause.die) means wrap up the throwable failures into die failures, can only do if E param is Throwable (can also do .orDie at the end)
-                    rollbackFailCause =>
-                      ZIO.failCause(cause.flatMap(Cause.die(_, StackTrace.none)) ++ rollbackFailCause),
-                    _ => ZIO.failCause(cause.flatMap(Cause.die(_, StackTrace.none))) // or ZIO.halt(cause).orDie
+            ZIO.uninterruptibleMask { restore =>
+              restore(f).exit.flatMap {
+                case Success(value) =>
+                  sqlEffect(env.get[Connection].commit()).as(value)
+                case Failure(cause) =>
+                  sqlEffect(env.get[Connection].rollback()).foldCauseZIO(
+                    rollbackFailCause => ZIO.failCause(cause ++ rollbackFailCause),
+                    _ => ZIO.failCause(cause)
                   )
+              }
             }.provideEnvironment(env)
           )
         )
