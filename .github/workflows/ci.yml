@@ -117,7 +117,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    if: ${{ (github.event_name == 'release') && (github.event.action == 'published') }}
+    if: ${{ (github.repository == 'zio/zio-quill') && ((github.event_name == 'release') && (github.event.action == 'published')) }}
     steps:
     - name: Git Checkout
       uses: actions/checkout@v7.0.1
@@ -190,7 +190,7 @@ jobs:
     continue-on-error: false
     needs:
     - ci
-    if: ${{ ((((github.event_name == 'release') && (github.event.action == 'published')) || (github.event_name == 'workflow_dispatch')) || ((github.event_name == 'push') && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))) && (github.event.inputs.docs-only != 'true') }}
+    if: ${{ (github.repository == 'zio/zio-quill') && (((((github.event_name == 'release') && (github.event.action == 'published')) || (github.event_name == 'workflow_dispatch')) || ((github.event_name == 'push') && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))) && (github.event.inputs.docs-only != 'true')) }}
     steps:
     - name: Git Checkout
       uses: actions/checkout@v7.0.1
@@ -223,7 +223,7 @@ jobs:
     continue-on-error: false
     needs:
     - release
-    if: ${{ ((!cancelled()) && (((github.event_name == 'release') && (github.event.action == 'published')) || (github.event_name == 'workflow_dispatch'))) && ((needs.release.result == 'success') || ((github.event_name == 'workflow_dispatch') && (github.event.inputs.docs-only == 'true'))) }}
+    if: ${{ (github.repository == 'zio/zio-quill') && (((!cancelled()) && (((github.event_name == 'release') && (github.event.action == 'published')) || (github.event_name == 'workflow_dispatch'))) && ((needs.release.result == 'success') || ((github.event_name == 'workflow_dispatch') && (github.event.inputs.docs-only == 'true')))) }}
     steps:
     - name: Git Checkout
       uses: actions/checkout@v7.0.1
@@ -252,7 +252,7 @@ jobs:
     continue-on-error: false
     needs:
     - release-docs
-    if: ${{ ((!cancelled()) && (((github.event_name == 'release') && (github.event.action == 'published')) || (github.event_name == 'workflow_dispatch'))) && (needs.release-docs.result == 'success') }}
+    if: ${{ (github.repository == 'zio/zio-quill') && (((!cancelled()) && (((github.event_name == 'release') && (github.event.action == 'published')) || (github.event_name == 'workflow_dispatch'))) && (needs.release-docs.result == 'success')) }}
     steps:
     - name: Git Checkout
       uses: actions/checkout@v7.0.1
@@ -279,7 +279,7 @@ jobs:
     - name: notify the main repo about the new release of docs package
       run: |
         PACKAGE_NAME=$(cat docs/package.json | grep '"name"' | awk -F'"' '{print $4}')
-        TAG="${RELEASE_TAG:-$(git tag --sort=committerdate | grep '^v' | tail -1 || true)}"
+        TAG="${RELEASE_TAG:-$(git -c versionsort.suffix=-M -c versionsort.suffix=-RC tag --sort=v:refname | grep '^v' | tail -1 || true)}"
         if [ -z "$TAG" ]; then
           echo "::error::No release tag to take the docs package version from"
           exit 1
