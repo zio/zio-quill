@@ -174,35 +174,8 @@ lazy val `quill-util` =
     .jvmPlatform(scalaVersions = Seq(scala213Version, scala3Version))
     .settings(commonSettings *)
     .settings(
-      Test / fork := true,
-      libraryDependencies ++= Seq(
-        ("org.scalameta" %% "scalafmt-core" % "3.9.10")
-          .excludeAll(
-            ({
-              if (scalaBinaryVersion.value == "3")
-                Seq(
-                  ExclusionRule(organization = "org.scala-lang.modules", name = "scala-collection-compat_2.13"),
-                  ExclusionRule(organization = "org.scala-lang.modules", name = "scala-parallel-collections_2.13"),
-                  ExclusionRule(organization = "com.lihaoyi", name = "sourcecode_2.13"),
-                  ExclusionRule(organization = "com.lihaoyi", name = "fansi_2.13")
-                )
-              else
-                Seq.empty
-            }) *
-          )
-          .cross(CrossVersion.for3Use2_13)
-      ) ++ {
-        if (scalaBinaryVersion.value == "3")
-          Seq(
-            // transitive dependencies of scalafmt-core
-            // update when updating scalafmt-core
-            "org.scala-lang.modules" %% "scala-collection-compat"    % scalaCollectionCompatVersion,
-            "org.scala-lang.modules" %% "scala-parallel-collections" % "1.0.4",
-            "com.lihaoyi"            %% "sourcecode"                 % "0.3.0",
-            "com.lihaoyi"            %% "fansi"                      % "0.3.0"
-          )
-        else Seq.empty
-      }
+      Test / fork                            := true,
+      libraryDependencies += "org.scalameta" %% "scalafmt-core" % "3.11.5"
     )
     .enablePlugins(MimaPlugin)
 
