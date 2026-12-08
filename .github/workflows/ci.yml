@@ -35,10 +35,10 @@ jobs:
       fail-fast: false
       matrix:
         build:
-        - 3.x base
-        - 2.13.x db
-        - 2.13.x codegen
-        - 2.13.x bigdata
+        - scala3
+        - db
+        - codegen
+        - bigdata
     steps:
     - name: Git Checkout
       uses: actions/checkout@v7.0.1
@@ -55,14 +55,9 @@ jobs:
     - name: Cache Dependencies
       uses: coursier/cache-action@v9.0.1
     - name: Build modules
-      run: |-
-        read -r SCALA_VERSION MODULE <<< "${{ matrix.build }}"
-        export SCALA_VERSION
-        echo "SCALA_VERSION='$SCALA_VERSION'"
-        ./build/build.sh "$MODULE"
+      run: sbt --no-colors ${{ matrix.build }}/test
       env:
-        POSTGRES_PASSWORD: postgres
-        MYSQL_PASSWORD: root
+        JAVA_OPTS: -Dquill.macro.log=false -Xms4g -Xmx4g -Xss10m -XX:ReservedCodeCacheSize=256m -XX:+TieredCompilation
   docs:
     name: Docs
     runs-on: ubuntu-latest
@@ -117,7 +112,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    if: ${{ (github.event_name == 'release') && (github.event.action == 'published') }}
+    if: ${{ (github.repository == 'zio/zio-quill') && ((github.event_name == 'release') && (github.event.action == 'published')) }}
     steps:
     - name: Git Checkout
       uses: actions/checkout@v7.0.1
@@ -190,7 +185,7 @@ jobs:
     continue-on-error: false
     needs:
     - ci
-    if: ${{ ((((github.event_name == 'release') && (github.event.action == 'published')) || (github.event_name == 'workflow_dispatch')) || ((github.event_name == 'push') && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))) && (github.event.inputs.docs-only != 'true') }}
+    if: ${{ (github.repository == 'zio/zio-quill') && (((((github.event_name == 'release') && (github.event.action == 'published')) || (github.event_name == 'workflow_dispatch')) || ((github.event_name == 'push') && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))) && (github.event.inputs.docs-only != 'true')) }}
     steps:
     - name: Git Checkout
       uses: actions/checkout@v7.0.1
@@ -207,9 +202,7 @@ jobs:
     - name: Cache Dependencies
       uses: coursier/cache-action@v9.0.1
     - name: Release
-      run: |-
-        sbt --no-colors ++2.13.x -Dquill.scala.version=2.13.x -Dquill.macro.log=false ci-release
-        sbt --no-colors ++3.x -Dquill.scala.version=3.x -Dquill.macro.log=false ci-release
+      run: sbt --no-colors -Dquill.macro.log=false ci-release
       env:
         CI_SNAPSHOT_RELEASE: publish
         CI_RELEASE: publishSigned
@@ -223,7 +216,7 @@ jobs:
     continue-on-error: false
     needs:
     - release
-    if: ${{ ((!cancelled()) && (((github.event_name == 'release') && (github.event.action == 'published')) || (github.event_name == 'workflow_dispatch'))) && ((needs.release.result == 'success') || ((github.event_name == 'workflow_dispatch') && (github.event.inputs.docs-only == 'true'))) }}
+    if: ${{ (github.repository == 'zio/zio-quill') && (((!cancelled()) && (((github.event_name == 'release') && (github.event.action == 'published')) || (github.event_name == 'workflow_dispatch'))) && ((needs.release.result == 'success') || ((github.event_name == 'workflow_dispatch') && (github.event.inputs.docs-only == 'true')))) }}
     steps:
     - name: Git Checkout
       uses: actions/checkout@v7.0.1
@@ -252,7 +245,7 @@ jobs:
     continue-on-error: false
     needs:
     - release-docs
-    if: ${{ ((!cancelled()) && (((github.event_name == 'release') && (github.event.action == 'published')) || (github.event_name == 'workflow_dispatch'))) && (needs.release-docs.result == 'success') }}
+    if: ${{ (github.repository == 'zio/zio-quill') && (((!cancelled()) && (((github.event_name == 'release') && (github.event.action == 'published')) || (github.event_name == 'workflow_dispatch'))) && (needs.release-docs.result == 'success')) }}
     steps:
     - name: Git Checkout
       uses: actions/checkout@v7.0.1
@@ -279,7 +272,7 @@ jobs:
     - name: notify the main repo about the new release of docs package
       run: |
         PACKAGE_NAME=$(cat docs/package.json | grep '"name"' | awk -F'"' '{print $4}')
-        TAG="${RELEASE_TAG:-$(git tag --sort=committerdate | grep '^v' | tail -1 || true)}"
+        TAG="${RELEASE_TAG:-$(git -c versionsort.suffix=-M -c versionsort.suffix=-RC tag --sort=v:refname | grep '^v' | tail -1 || true)}"
         if [ -z "$TAG" ]; then
           echo "::error::No release tag to take the docs package version from"
           exit 1

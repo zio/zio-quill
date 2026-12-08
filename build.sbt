@@ -1,12 +1,12 @@
 import java.io.{File => JFile}
 import com.jsuereth.sbtpgp.PgpKeys.publishSigned
 
-import scala.collection.immutable.ListSet
-
 import zio.sbt.ZioSbtCiPlugin.{releaseJobs, CacheDependencies, Checkout, SetupJava, SetupSBT}
 import zio.sbt.githubactions.{Condition, Job, Step, Strategy}
 
 Global / onChangedBuildSource := ReloadOnSourceChanges
+
+inThisBuild(Databases.buildSettings)
 
 inThisBuild(
   List(
@@ -50,7 +50,7 @@ lazy val ciSettings: Seq[Setting[?]] = Seq(
       )
     )
   }.value,
-  // Tests run as part of the build via `build/build.sh`, so there are no separate test jobs
+  // Tests run as part of the build jobs, so there are no separate test jobs
   ciTestJobs := Seq.empty,
   // The pull-request-only `docs` job must not be part of the `ci` aggregate: it is skipped on pushes and releases, and
   // a skipped job anywhere in the chain makes the `release` job (which needs `ci`) skip as well.
@@ -60,13 +60,9 @@ lazy val ciSettings: Seq[Setting[?]] = Seq(
       Job(
         id = "build",
         name = "Build ${{ matrix.build }}",
-        // Each entry is "<scala version> <module>". For Scala 3 only the `base` modules are built; for
-        // the other Scala versions `base` is already covered by the 3.x build.
         strategy = Some(
           Strategy(
-            matrix = Map(
-              "build" -> ("3.x base" :: List("db", "codegen", "bigdata").map(module => s"2.13.x $module"))
-            ),
+            matrix = Map("build" -> List("scala3", "db", "codegen", "bigdata")),
             failFast = false
           )
         ),
@@ -77,15 +73,9 @@ lazy val ciSettings: Seq[Setting[?]] = Seq(
           CacheDependencies,
           Step.SingleStep(
             name = "Build modules",
-            run = Some(
-              """read -r SCALA_VERSION MODULE <<< "${{ matrix.build }}"
-                |export SCALA_VERSION
-                |echo "SCALA_VERSION='$SCALA_VERSION'"
-                |./build/build.sh "$MODULE"""".stripMargin
-            ),
+            run = Some("sbt --no-colors ${{ matrix.build }}/test"),
             env = Map(
-              "POSTGRES_PASSWORD" -> "postgres",
-              "MYSQL_PASSWORD"    -> "root"
+              "JAVA_OPTS" -> "-Dquill.macro.log=false -Xms4g -Xmx4g -Xss10m -XX:ReservedCodeCacheSize=256m -XX:+TieredCompilation"
             )
           )
         )
@@ -111,18 +101,14 @@ lazy val ciSettings: Seq[Setting[?]] = Seq(
       )
     )
   }.value,
-  // By default sbt-ci-release uses `+publishSigned` / `+publish`, which publishes for all configured Scala
-  // versions; Quill publishes one Scala version at a time instead.
+  // By default sbt-ci-release uses `+publishSigned` / `+publish`; the project matrix already covers every Scala
+  // version, so a single run without `+` publishes everything.
   ciReleaseJobs := Def.setting {
     releaseJobs.value.map { job =>
       job.withSteps(
         (job.steps.init :+ Step.SingleStep(
           name = "Release",
-          run = Some(
-            Seq("2.13.x", "3.x")
-              .map(v => s"sbt --no-colors ++$v -Dquill.scala.version=$v -Dquill.macro.log=false ci-release")
-              .mkString("\n")
-          ),
+          run = Some("sbt --no-colors -Dquill.macro.log=false ci-release"),
           env = Map(
             "CI_RELEASE"          -> "publishSigned",
             "CI_SNAPSHOT_RELEASE" -> "publish",
@@ -140,20 +126,9 @@ lazy val ciSettings: Seq[Setting[?]] = Seq(
 val CodegenTag = Tags.Tag("CodegenTag")
 (Global / concurrentRestrictions) += Tags.exclusive(CodegenTag)
 
-lazy val baseModules = Seq[sbt.ClasspathDep[sbt.ProjectReference]](
-  `quill-engine`,
-  `quill-core`,
-  `quill-sql`,
-  `quill-sql-test`,
-  `quill-zio`,
-  `quill-util`
-)
+lazy val baseModules = Seq(`quill-engine`, `quill-core`, `quill-sql`, `quill-sql-test`, `quill-zio`, `quill-util`)
 
-lazy val docsModules = Seq[sbt.ClasspathDep[sbt.ProjectReference]](
-  docs
-)
-
-lazy val dbModules = Seq[sbt.ClasspathDep[sbt.ProjectReference]](
+lazy val dbModules = Seq(
   `quill-jdbc`,
   `quill-jdbc-test-h2`,
   `quill-jdbc-test-mysql`,
@@ -165,152 +140,47 @@ lazy val dbModules = Seq[sbt.ClasspathDep[sbt.ProjectReference]](
   `quill-jdbc-zio`
 )
 
-lazy val codegenModules = Seq[sbt.ClasspathDep[sbt.ProjectReference]](
-  `quill-codegen`,
-  `quill-codegen-jdbc`
+lazy val codegenModules = Seq(`quill-codegen`, `quill-codegen-jdbc`)
+
+lazy val bigdataModules = Seq(`quill-cassandra`, `quill-cassandra-zio`, `quill-cassandra-pekko`, `quill-orientdb`, `quill-spark`)
+
+lazy val aggregateSettings = Seq(
+  publishArtifact      := false,
+  publish / skip       := true,
+  publishLocal / skip  := true,
+  publishSigned / skip := true
 )
 
-lazy val bigdataModules = Seq[sbt.ClasspathDep[sbt.ProjectReference]](
-  `quill-cassandra`,
-  `quill-cassandra-zio`,
-  `quill-cassandra-pekko`,
-  `quill-orientdb`,
-  `quill-spark`
-)
+def aggregateProject(id: String, modules: Seq[ProjectReference]): Project =
+  Project(id, file("aggregates") / id)
+    .settings(aggregateSettings *)
+    .aggregate(modules *)
 
-lazy val allModules =
-  baseModules ++ dbModules ++ codegenModules ++ bigdataModules ++ docsModules
+def scala213(modules: Seq[ProjectMatrix]): Seq[ProjectReference] = modules.map(_.jvm(scala213Version))
 
-lazy val scala213Modules =
-  baseModules ++ dbModules ++ codegenModules ++ bigdataModules
-
-lazy val scala3Modules = Seq[sbt.ClasspathDep[sbt.ProjectReference]](`quill-engine`, `quill-util`)
-
-def isScala213 = {
-  val scalaVersion = sys.props.get("quill.scala.version")
-  scalaVersion.map(_.startsWith("2.13")).getOrElse(false)
-}
-
-def isScala3 = {
-  val scalaVersion = sys.props.get("quill.scala.version")
-  scalaVersion.map(_.startsWith("3")).getOrElse(false)
-}
-
-def isScala2 = {
-  val scalaVersion = sys.props.get("quill.scala.version")
-  scalaVersion.map(_.startsWith("2")).getOrElse(false)
-}
-
-lazy val filteredModules = {
-  val modulesStr    = sys.props.get("modules")
-  val moduleStrings =
-    ListSet(
-      modulesStr
-        .getOrElse("nocodegen")
-        .split(",")
-        .map(_.trim) *
-    )
-
-  println(s"SBT =:> Matching Modules ${moduleStrings} from argument value: '${modulesStr}''")
-
-  def matchModules(modulesStr: String) =
-    modulesStr match {
-      case "base" =>
-        println("SBT =:> Compiling Base Modules")
-        baseModules
-      case "db" =>
-        println("SBT =:> Compiling Database Modules")
-        dbModules
-      case "codegen" =>
-        println("SBT =:> Compiling Code Generator Modules")
-        codegenModules
-      case "nocodegen" =>
-        println("Compiling Not-Code Generator Modules")
-        baseModules ++ dbModules ++ bigdataModules
-      case "bigdata" =>
-        println("SBT =:> Compiling Big Data Modules")
-        bigdataModules
-      case "none" =>
-        println("SBT =:> Invoking Aggregate Project")
-        Seq[sbt.ClasspathDep[sbt.ProjectReference]]()
-      case _ | "all" =>
-        println("Compiling Not-Code Generator Modules")
-        baseModules ++ dbModules ++ bigdataModules
-      // println("SBT =:> Compiling All Modules")
-      // allModules
-    }
-
-  val selectedModules = {
-    val modules =
-      moduleStrings
-        .map(matchModules)
-        .flatMap(seq => ListSet(seq *))
-
-    if (isScala213) {
-      println("SBT =:> Compiling 2.13 Modules Only")
-      modules.filter(scala213Modules.contains(_))
-    } else if (isScala3) {
-      println("SBT =:> Compiling 3 Modules Only")
-      modules.filter(scala3Modules.contains(_))
-    } else modules
-  }
-
-  println(
-    s"=== Selected Modules ===\n${selectedModules.map(_.project.toString).toList.mkString("\n")}\n=== End Selected Modules ==="
-  )
-  selectedModules
-}
+lazy val scala3  = aggregateProject("scala3", Seq(`quill-engine`.jvm(scala3Version), `quill-util`.jvm(scala3Version)))
+lazy val db      = aggregateProject("db", scala213(baseModules ++ dbModules))
+lazy val codegen = aggregateProject("codegen", scala213(codegenModules))
+lazy val bigdata = aggregateProject("bigdata", scala213(bigdataModules))
 
 lazy val `quill` =
   (project in file("."))
-    .settings(commonSettings *)
-    .settings(
-      publishArtifact      := false,
-      publish / skip       := true,
-      publishLocal / skip  := true,
-      publishSigned / skip := true,
-      crossScalaVersions   := Nil // https://www.scala-sbt.org/1.x/docs/Cross-Build.html#Cross+building+a+project+statefully
-    )
-    .aggregate(filteredModules.map(_.project).toSeq *)
+    .settings(aggregateSettings *)
+    .aggregate(scala3, db, codegen, bigdata)
 
 lazy val `quill-util` =
-  (project in file("quill-util"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version, scala3Version))
     .settings(commonSettings *)
     .settings(
-      Test / fork := true,
-      libraryDependencies ++= Seq(
-        ("org.scalameta" %% "scalafmt-core" % "3.9.10")
-          .excludeAll(
-            ({
-              if (isScala3)
-                Seq(
-                  ExclusionRule(organization = "org.scala-lang.modules", name = "scala-collection-compat_2.13"),
-                  ExclusionRule(organization = "org.scala-lang.modules", name = "scala-parallel-collections_2.13"),
-                  ExclusionRule(organization = "com.lihaoyi", name = "sourcecode_2.13"),
-                  ExclusionRule(organization = "com.lihaoyi", name = "fansi_2.13")
-                )
-              else
-                Seq.empty
-            }) *
-          )
-          .cross(CrossVersion.for3Use2_13)
-      ) ++ {
-        if (isScala3)
-          Seq(
-            // transitive dependencies of scalafmt-core
-            // update when updating scalafmt-core
-            "org.scala-lang.modules" %% "scala-collection-compat"    % scalaCollectionCompatVersion,
-            "org.scala-lang.modules" %% "scala-parallel-collections" % "1.0.4",
-            "com.lihaoyi"            %% "sourcecode"                 % "0.3.0",
-            "com.lihaoyi"            %% "fansi"                      % "0.3.0"
-          )
-        else Seq.empty
-      }
+      Test / fork                            := true,
+      libraryDependencies += "org.scalameta" %% "scalafmt-core" % "3.11.5"
     )
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-engine` =
-  project
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version, scala3Version))
     .settings(commonSettings *)
     .settings(
       libraryDependencies ++= Seq(
@@ -326,7 +196,8 @@ lazy val `quill-engine` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-core` =
-  project
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .settings(
       libraryDependencies ++= Seq(
@@ -342,7 +213,8 @@ lazy val `quill-core` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-sql` =
-  project
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .dependsOn(
       `quill-engine` % "compile->compile",
@@ -351,7 +223,8 @@ lazy val `quill-sql` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-sql-test` =
-  project
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .settings(noPublishSettings *)
     .dependsOn(
@@ -362,12 +235,15 @@ lazy val `quill-sql-test` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-codegen` =
-  (project in file("quill-codegen"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .dependsOn(`quill-core` % "compile->compile;test->test")
 
 lazy val `quill-codegen-jdbc` =
-  (project in file("quill-codegen-jdbc"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .settings(Databases.testsNeed(Databases.postgresReady, Databases.mysqlReady, Databases.sqlServerReady, Databases.oracleReady, Databases.sqliteReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingLibraries *)
     .settings(
@@ -424,7 +300,8 @@ val debugMacro =
   sys.props.getOrElse("debugMacro", "false").toBoolean
 
 lazy val `quill-jdbc` =
-  (project in file("quill-jdbc"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .dependsOn(
@@ -435,7 +312,8 @@ lazy val `quill-jdbc` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-test-h2` =
-  (project in file("quill-jdbc-test-h2"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
@@ -446,7 +324,9 @@ lazy val `quill-jdbc-test-h2` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-test-mysql` =
-  (project in file("quill-jdbc-test-mysql"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .settings(Databases.testsNeed(Databases.mysqlReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
@@ -457,7 +337,9 @@ lazy val `quill-jdbc-test-mysql` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-test-oracle` =
-  (project in file("quill-jdbc-test-oracle"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .settings(Databases.testsNeed(Databases.oracleReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
@@ -468,7 +350,9 @@ lazy val `quill-jdbc-test-oracle` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-test-postgres` =
-  (project in file("quill-jdbc-test-postgres"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .settings(Databases.testsNeed(Databases.postgresReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
@@ -479,7 +363,9 @@ lazy val `quill-jdbc-test-postgres` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-test-sqlite` =
-  (project in file("quill-jdbc-test-sqlite"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .settings(Databases.testsNeed(Databases.sqliteReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
@@ -490,7 +376,9 @@ lazy val `quill-jdbc-test-sqlite` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-test-sqlserver` =
-  (project in file("quill-jdbc-test-sqlserver"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .settings(Databases.testsNeed(Databases.sqlServerReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
@@ -502,7 +390,9 @@ lazy val `quill-jdbc-test-sqlserver` =
 
 ThisBuild / libraryDependencySchemes += "org.typelevel" %% "cats-effect" % "always"
 lazy val `quill-doobie` =
-  (project in file("quill-doobie"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .settings(Databases.testsNeed(Databases.postgresReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(
@@ -518,7 +408,8 @@ lazy val `quill-doobie` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-zio` =
-  (project in file("quill-zio"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .settings(
       Test / fork := true,
@@ -531,7 +422,9 @@ lazy val `quill-zio` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-zio` =
-  (project in file("quill-jdbc-zio"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .settings(Databases.testsNeed(Databases.postgresReady, Databases.mysqlReady, Databases.sqlServerReady, Databases.oracleReady, Databases.sqliteReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(
@@ -541,20 +434,21 @@ lazy val `quill-jdbc-zio` =
         "dev.zio"       %% "zio-json"   % "1.1.3"
       ),
       Test / testGrouping := Def.uncached {
+        val environment = (Test / envVars).value
         (Test / definedTests).value map { test =>
           if (test.name endsWith "IntegrationSpec")
             Tests.Group(
               name = test.name,
               tests = Seq(test),
               runPolicy = Tests.SubProcess(
-                ForkOptions().withRunJVMOptions(Vector("-Xmx200m"))
+                ForkOptions().withEnvVars(environment).withRunJVMOptions(Vector("-Xmx200m"))
               )
             )
           else
             Tests.Group(
               name = test.name,
               tests = Seq(test),
-              runPolicy = Tests.SubProcess(ForkOptions())
+              runPolicy = Tests.SubProcess(ForkOptions().withEnvVars(environment))
             ) // .withRunJVMOptions(Vector("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005"))
         }
       }
@@ -565,7 +459,8 @@ lazy val `quill-jdbc-zio` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-spark` =
-  (project in file("quill-spark"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonNoLogSettings *)
     .settings(
       Test / fork := true,
@@ -580,7 +475,9 @@ lazy val `quill-spark` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-cassandra` =
-  (project in file("quill-cassandra"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .settings(Databases.testsNeed(Databases.cassandraReady) *)
     .settings(commonSettings *)
     .settings(
       Test / fork := true,
@@ -592,7 +489,9 @@ lazy val `quill-cassandra` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-cassandra-zio` =
-  (project in file("quill-cassandra-zio"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .settings(Databases.testsNeed(Databases.cassandraReady) *)
     .settings(commonSettings *)
     .settings(
       Test / fork := true,
@@ -606,21 +505,25 @@ lazy val `quill-cassandra-zio` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-cassandra-pekko` =
-  (project in file("quill-cassandra-pekko"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .settings(Databases.testsNeed(Databases.cassandraReady) *)
     .settings(commonSettings *)
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq(
         ("org.apache.pekko" %% "pekko-bom"                  % "2.0.0").pomOnly(),
         "org.apache.pekko"  %% "pekko-connectors-cassandra" % "2.0.0",
-        "org.apache.pekko"  %% "pekko-testkit"              % "*" % Test
+        "org.apache.pekko"  %% "pekko-testkit"              % "2.0.0" % Test
       )
     )
     .dependsOn(`quill-cassandra` % "compile->compile;test->test")
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-orientdb` =
-  (project in file("quill-orientdb"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .settings(Databases.testsNeed(Databases.orientDbReady) *)
     .settings(commonSettings *)
     .settings(
       Test / fork := true,
@@ -635,7 +538,8 @@ lazy val `quill-orientdb` =
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-test-kit` =
-  (project in file("quill-test-kit"))
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .settings(noPublishSettings *)
     .dependsOn(
@@ -712,8 +616,8 @@ def excludePaths(paths: Seq[String]) = {
   })
 }
 
-val scala_v_13 = "2.13.18"
-val scala_v_30 = "3.9.0"
+val scala213Version = "2.13.18"
+val scala3Version   = "3.9.0"
 
 val scalaCollectionCompatVersion = "2.14.0"
 
@@ -725,14 +629,12 @@ lazy val loggingSettings = Seq(
 
 lazy val basicSettings = excludeFilterSettings ++ Seq(
   Test / testOptions += Tests.Argument("-oI"),
-  scalaVersion       := scala_v_13,
-  crossScalaVersions := Seq(scala_v_13, scala_v_30),
   libraryDependencies ++= Seq(
     "org.scalatest"           %% "scalatest"               % "3.2.20" % Test,
     "org.scala-lang.modules"  %% "scala-collection-compat" % scalaCollectionCompatVersion,
     "com.google.code.findbugs" % "jsr305"                  % "3.0.2"  % Provided // just to avoid warnings during compilation
   ) ++ {
-    if (debugMacro && isScala2)
+    if (debugMacro && scalaBinaryVersion.value == "2.13")
       Seq(
         "org.scala-lang" % "scala-library"  % scalaVersion.value,
         "org.scala-lang" % "scala-compiler" % scalaVersion.value,
@@ -788,7 +690,7 @@ lazy val noPublishSettings = Seq(
 
 lazy val docs = project
   .in(file("zio-quill-docs"))
-  .settings(scalaVersion := scala_v_13)
+  .settings(scalaVersion := scala213Version)
   .enablePlugins(WebsitePlugin)
   .settings(coverageEnabled := false)
   .settings(
@@ -803,13 +705,11 @@ lazy val docs = project
       }
     },
     projectName    := "ZIO Quill",
-    mainModuleName := (`quill-core` / moduleName).value,
+    mainModuleName := (`quill-core`.jvm(scala213Version) / moduleName).value,
     // With Scala 2.12, these projects doc isn't compiling.
     ScalaUnidoc / unidoc / unidocProjectFilter := inAnyProject -- inProjects(
-      `quill-engine`,
-      `quill-core`,
-      `quill-orientdb`,
-      `quill-doobie`
+      (Seq(`quill-engine`, `quill-core`, `quill-orientdb`, `quill-doobie`).flatMap(_.projectRefs) :+
+        `quill-util`.jvm(scala3Version)) *
     ),
     projectStage := ProjectStage.ProductionReady,
     readmeBanner :=

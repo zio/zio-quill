@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     continue-on-error: false
+    if: ${{ github.repository == 'zio/zio-quill' }}
     steps:
     - name: Scala Steward
       uses: scala-steward-org/scala-steward-action@v2.96.0

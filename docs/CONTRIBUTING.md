@@ -5,52 +5,20 @@ title: "How to Contribute?"
 
 Instructions on how to contribute to Quill project.
 
-## Building the project using Docker
+## Building the project
 
-The only dependency you need to build Quill locally is [Docker](https://www.docker.com/).
-Instructions on how to install Docker can be found [here](https://docs.docker.com/engine/installation/).
+You need [sbt](https://www.scala-sbt.org/), [Docker](https://docs.docker.com/engine/installation/) with Docker Compose,
+and the database clients `psql`, `mysql` and `sqlite3`.
 
-If you are running Linux, you should also install Docker Compose separately, as described
-[here](https://docs.docker.com/compose/install/).
+When you run the tests of a module, sbt starts the containers of the databases it needs and loads the test schemas.
+On Apple Silicon, `export COMPOSE_FILE=docker-compose-m1.yml` so that Docker Compose uses the ARM images.
 
-After installing Docker and Docker Compose you have to setup databases:
+## Scala versions
 
-```bash
-docker compose run --rm setup
-```
-
-After that you are ready to build and test the project. The following steps describes how to test the project with
-sbt built within docker image. If you would like to use your local sbt,
-please visit [Building locally](#building-locally-using-docker-only-for-databases). This is highly recommended
-when running Docker on non-linux OS due to high IO overhead from running 
-[Docker in virtualized environments](https://docs.docker.com/docker-for-mac/osxfs/#performance-issues-solutions-and-roadmap).
-
-To build and test the project:
-
-```bash
-docker compose run --rm sbt sbt test
-```
-
-## Building Scala.js targets
-
-The Scala.js targets are disabled by default, use `sbt "project quill-with-js"` to enable them.
-The CI build also sets this `project quill-with-js` to force the Scala.js compilation.
-
-## Changing database schema
-
-If any file that creates a database schema was changed then you have to setup the databases again:
-
-```bash
-docker compose down && docker compose run --rm setup
-```
-
-## Changing docker configuration
-
-If `build/Dockerfile-sbt`, `build/Dockerfile-setup`, `docker-compose.yml` or any file used by them was changed then you have to rebuild docker images and to setup the databases again:
-
-```bash
-docker compose down && docker compose build && docker compose run --rm setup
-```
+Every module is built for Scala 2.13, and `quill-engine` and `quill-util` also for Scala 3. The sbt project of a
+module is named after it for Scala 3 and carries the suffix `2_13` for Scala 2.13, for example `quill-engine` and
+`quill-engine2_13`. The aggregate projects `scala3`, `db`, `codegen` and `bigdata` group the modules the way the CI
+jobs build them.
 
 ## Tests
 
@@ -58,35 +26,17 @@ docker compose down && docker compose build && docker compose run --rm setup
 
 Run all tests:
 ```bash
-docker compose run --rm sbt sbt test
-```
-
-Run specific test:
-```bash
-docker compose run --rm sbt sbt "test-only zio.quill.context.sql.SqlQuerySpec"
+sbt test
 ```
 
 Run all tests in specific sub-project:
 ```bash
-docker compose run --rm sbt sbt "project quill-jdbc-zio" test
+sbt quill-jdbc-zio2_13/test
 ```
 
 Run specific test in specific sub-project:
 ```bash
-docker compose run --rm sbt sbt "project quill-sqlJVM" "test-only zio.quill.context.sql.SqlQuerySpec"
-```
-
-### Debugging tests
-1. Run sbt in interactive mode with docker container ports mapped to the host: 
-```bash
-docker compose run --service-ports --rm sbt
-```
-
-2. Attach debugger to port 15005 of your docker host. In IntelliJ IDEA you should create Remote Run/Debug Configuration, 
-change it port to 15005.
-3. In sbt command line run tests with `test` or test specific spec by passing full name to `test-only`:
-```bash
-> test-only zio.quill.context.sql.SqlQuerySpec
+sbt "quill-sql-test2_13/testOnly zio.quill.context.sql.SqlQuerySpec"
 ```
 
 ## Pull Request
@@ -97,8 +47,8 @@ In order to contribute to the project, just do as follows:
 2. Build it locally
 3. Code
 4. Compile (file will be formatted)
-5. Run the tests through `docker compose run sbt sbt test`
-6. If you made changes in *.md files, run `docker compose run sbt sbt tut` to validate them
+5. Run the tests through `sbt test`
+6. If you made changes in *.md files, run `sbt docs/mdoc` to validate them
 7. If everything is ok, commit and push to your fork
 8. Create a Pull Request, we'll be glad to review it
 
@@ -131,48 +81,6 @@ The steps to do that are the following:
 Once you have resolved any conflicts that may have arisen from the rebase, your
 branch will be capable of becoming a pull-request.
 
-## Building locally using Docker only for databases
-
-To restart your database service with database ports exposed to your host machine run:
-
-```bash
-docker compose down && docker compose run --rm --service-ports setup
-```
-
-After that we need to set some environment variables in order to run `sbt` locally.
-
-```bash
-export CASSANDRA_HOST=127.0.0.1
-export CASSANDRA_PORT=19042
-export CASSANDRA_CONTACT_POINT_0=127.0.0.1:19042
-export CASSANDRA_DC=datacenter1
-export MYSQL_HOST=127.0.0.1
-export MYSQL_PORT=13306
-export MYSQL_PASSWORD=root
-export POSTGRES_HOST=127.0.0.1
-export POSTGRES_PORT=15432
-export POSTGRES_PASSWORD=postgres
-export SQL_SERVER_HOST=127.0.0.1
-export SQL_SERVER_PORT=11433
-export ORIENTDB_HOST=127.0.0.1
-export ORIENTDB_PORT=12424
-export ORACLE_HOST=127.0.0.1
-export ORACLE_PORT=11521
-```
-
-Where `127.0.0.1` is address of local docker.
-If you have non-local docker change it depending on your settings.
-
-Finally, you can use `sbt` locally.
-
-### All In One ###
-
-To restart the database services, rebuild them, and start with locally exposed ports run:
-
-docker compose down && docker compose build && docker compose run --rm --service-ports setup
-
-Note: Make sure you have exposed all the ports as mentioned above.
-
 ## Debugging using IntelliJ
 
 [IntelliJ](https://www.jetbrains.com/idea/) has a comprehensive debugger that also works with macros which is very
@@ -183,7 +91,7 @@ from IntelliJ from the "Run/Debug Configurations" menu.
 ### Debug Macros by Remote Debugging SBT
 
 In order to use the debugger you need to run sbt manually so follow the instructions 
-[here](#building-locally-using-docker-only-for-databases) first. After this you need to edit `build.sbt` to disable
+[here](#building-the-project) first. After this you need to edit `build.sbt` to disable
 forking when running tests, this is done by changing `fork := true` to `fork := false` for the tests you want to run.
 
 After this you need to launch sbt with `sbt -jvm-debug 5005`. Note that since the JVM is no longer forked in tests its
