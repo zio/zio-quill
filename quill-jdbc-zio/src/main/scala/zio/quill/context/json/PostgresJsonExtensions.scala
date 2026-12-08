@@ -1,7 +1,7 @@
 package zio.quill.context.json
 
 import zio.quill.{JsonValue, JsonbValue}
-import zio.quill.context.jdbc.{Decoders, Encoders}
+import zio.quill.context.jdbc.{Decoders, Encoders, JdbcType}
 import zio.json.{JsonDecoder, JsonEncoder}
 import zio.json.ast.Json
 
@@ -25,16 +25,13 @@ trait PostgresJsonExtensions { this: Encoders with Decoders =>
   implicit final val jsonbAstDecoder: Decoder[JsonbValue[Json]] = astDecoder(JsonbValue(_))
 
   def astEncoder[Wrapper](valueToString: Wrapper => String, jsonType: String): Encoder[Wrapper] =
-    encoder(
-      Types.OTHER,
-      (index, jsonValue, row) => {
-        val obj = new org.postgresql.util.PGobject()
-        obj.setType(jsonType)
-        val jsonString = valueToString(jsonValue)
-        obj.setValue(jsonString)
-        row.setObject(index, obj)
-      }
-    )
+    encoder(JdbcType(Types.OTHER, Some(jsonType))) { (index, jsonValue, row) =>
+      val obj = new org.postgresql.util.PGobject()
+      obj.setType(jsonType)
+      val jsonString = valueToString(jsonValue)
+      obj.setValue(jsonString)
+      row.setObject(index, obj)
+    }
 
   def astDecoder[Wrapper](valueFromString: Json => Wrapper): Decoder[Wrapper] =
     decoder { (index, row, session) =>
@@ -55,16 +52,13 @@ trait PostgresJsonExtensions { this: Encoders with Decoders =>
     jsonType: String,
     jsonEncoder: JsonEncoder[JsValue]
   ): Encoder[Wrapper] =
-    encoder(
-      Types.OTHER,
-      (index, jsonValue, row) => {
-        val obj = new org.postgresql.util.PGobject()
-        obj.setType(jsonType)
-        val jsonString = jsonEncoder.encodeJson(unwrap(jsonValue), None).toString
-        obj.setValue(jsonString)
-        row.setObject(index, obj)
-      }
-    )
+    encoder(JdbcType(Types.OTHER, Some(jsonType))) { (index, jsonValue, row) =>
+      val obj = new org.postgresql.util.PGobject()
+      obj.setType(jsonType)
+      val jsonString = jsonEncoder.encodeJson(unwrap(jsonValue), None).toString
+      obj.setValue(jsonString)
+      row.setObject(index, obj)
+    }
 
   def entityDecoder[JsValue: ClassTag, Wrapper](
     wrap: JsValue => Wrapper
