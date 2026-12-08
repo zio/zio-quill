@@ -145,7 +145,6 @@ lazy val codegenModules = Seq(`quill-codegen`, `quill-codegen-jdbc`)
 lazy val bigdataModules = Seq(`quill-cassandra`, `quill-cassandra-zio`, `quill-cassandra-pekko`, `quill-orientdb`, `quill-spark`)
 
 lazy val aggregateSettings = Seq(
-  scalaVersion         := scala213Version,
   publishArtifact      := false,
   publish / skip       := true,
   publishLocal / skip  := true,
