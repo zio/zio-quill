@@ -1,7 +1,5 @@
 services:
   postgres:
-    labels:
-      quill.schema: ${QUILL_SCHEMA:-}
     image: postgres:9.6
     ports:
       - "15432:5432"
@@ -10,8 +8,6 @@ services:
       - POSTGRES_HOST_AUTH_METHOD=trust
 
   mysql:
-    labels:
-      quill.schema: ${QUILL_SCHEMA:-}
     image: mysql/mysql-server:8.0.23 # use this because it supports ARM64 architecture for M1 Mac
     command: --default-authentication-plugin=mysql_native_password
     ports:
@@ -22,8 +18,6 @@ services:
       - MYSQL_ROOT_HOST=%
 
   cassandra:
-    labels:
-      quill.schema: ${QUILL_SCHEMA:-}
     build:
       context: .
       dockerfile: ./build/Dockerfile-cassandra
@@ -48,8 +42,6 @@ services:
     init: true
 
   sqlserver:
-    labels:
-      quill.schema: ${QUILL_SCHEMA:-}
     build:
       context: .
       dockerfile: ./build/Dockerfile-sqlserver
@@ -62,8 +54,6 @@ services:
       - NET_ADMIN
 
   oracle:
-    labels:
-      quill.schema: ${QUILL_SCHEMA:-}
     image: quillbuilduser/oracle-18-xe-micro-sq
     ports:
       - "11521:1521"

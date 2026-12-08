@@ -1,104 +1,137 @@
 import sbt.*
 import sbt.Keys.*
 
+import sjsonnew.BasicJsonProtocol.*
+
 import scala.sys.process.{Process, ProcessLogger}
 
 object Databases {
-  val postgresContainer  = taskKey[String]("Starts the Postgres container and returns its instance id")
-  val mysqlContainer     = taskKey[String]("Starts the MySQL container and returns its instance id")
-  val sqlServerContainer = taskKey[String]("Starts the SQL Server container and returns its instance id")
-  val oracleContainer    = taskKey[String]("Starts the Oracle container and returns its instance id")
-  val cassandraContainer = taskKey[String]("Starts the Cassandra container and returns its instance id")
-  val orientDbContainer  = taskKey[String]("Starts the OrientDB container and returns its instance id")
-
-  val postgresReady  = taskKey[Unit]("Loads the test schema into the Postgres container")
-  val mysqlReady     = taskKey[Unit]("Loads the test schema into the MySQL container")
-  val sqlServerReady = taskKey[Unit]("Loads the test schema into the SQL Server container")
-  val oracleReady    = taskKey[Unit]("Loads the test schema into the Oracle container")
-  val cassandraReady = taskKey[Unit]("Loads the test schema into the Cassandra container")
-  val sqliteReady    = taskKey[Unit]("Creates the SQLite test databases")
-  val orientDbReady  = taskKey[Unit]("Starts the OrientDB container")
+  val postgresReady  = taskKey[Map[String, String]]("Loads the test schema into the Postgres container and returns the environment its tests need")
+  val mysqlReady     = taskKey[Map[String, String]]("Loads the test schema into the MySQL container and returns the environment its tests need")
+  val sqlServerReady = taskKey[Map[String, String]]("Loads the test schema into the SQL Server container and returns the environment its tests need")
+  val oracleReady    = taskKey[Map[String, String]]("Loads the test schema into the Oracle container and returns the environment its tests need")
+  val cassandraReady = taskKey[Map[String, String]]("Loads the test schema into the Cassandra container and returns the environment its tests need")
+  val sqliteReady    = taskKey[Map[String, String]]("Creates the SQLite test databases and returns the environment its tests need")
+  val orientDbReady  = taskKey[Map[String, String]]("Starts the OrientDB container and returns the environment its tests need")
 
   val sqllineClasspath = taskKey[String]("Downloads sqlline and the Oracle JDBC driver and returns their classpath")
 
-  private def run(log: Logger, script: String, environment: (String, String)*): Unit = {
-    val exitCode = Process(Seq("bash", "-c", s". build/setup_db_scripts.sh && $script"), None, environment *) !
-      ProcessLogger(log.info(_), log.warn(_))
-    if (exitCode != 0) sys.error(s"Database setup failed: $script")
+  private def run(log: Logger, command: Seq[String]): Unit = {
+    val exitCode = Process(command) ! ProcessLogger(log.info(_), log.warn(_))
+    if (exitCode != 0) sys.error(s"Database setup failed: ${command.mkString(" ")}")
   }
 
-  private def startContainer(log: Logger, service: String, schema: String): String = {
-    run(log, s"docker compose up -d $service", "QUILL_SCHEMA" -> schema)
-    Process(
-      Seq("bash", "-c", s"docker inspect -f '{{.Id}} {{.State.StartedAt}}' $$(docker compose ps -q $service)")
-    ).!!.trim
+  private def instance(service: String): String = {
+    val id = Process(Seq("docker", "compose", "ps", "-q", service)).!!.trim
+    Process(Seq("docker", "inspect", "-f", "{{.Id}} {{.State.StartedAt}}", id)).!!.trim
   }
 
-  private def setupInContainer(service: String, schema: String, schemaFile: String, setup: String): String =
-    s"""send_script $service $schema $schemaFile && send_script $service build/setup_db_scripts.sh setup_db_scripts.sh &&
-       |docker compose exec -T $service bash -c ". setup_db_scripts.sh && $setup 127.0.0.1 $schemaFile"""".stripMargin
+  private def setupInContainer(service: String, files: String*): Seq[Seq[String]] = {
+    val names = files.map(file => new File(file).getName)
+    files.zip(names).map { case (file, name) => Seq("docker", "compose", "cp", file, s"$service:/$name") } :+
+      (Seq("docker", "compose", "exec", "-T", service, "bash") ++ names)
+  }
+
+  private def hashes(files: Seq[String]): Def.Initialize[Task[Seq[String]]] = Def.task {
+    val base = (ThisBuild / baseDirectory).value
+    files.map(file => Hash.toHex(Hash(base / file)))
+  }
 
   val Database = Tags.Tag("database")
 
-  private val testEnvironment = Map(
-    "POSTGRES_HOST"             -> "127.0.0.1",
-    "POSTGRES_PORT"             -> "15432",
-    "POSTGRES_PASSWORD"         -> "postgres",
-    "MYSQL_HOST"                -> "127.0.0.1",
-    "MYSQL_PORT"                -> "13306",
-    "MYSQL_PASSWORD"            -> "root",
-    "SQL_SERVER_HOST"           -> "127.0.0.1",
-    "SQL_SERVER_PORT"           -> "11433",
-    "ORACLE_HOST"               -> "127.0.0.1",
-    "ORACLE_PORT"               -> "11521",
-    "CASSANDRA_HOST"            -> "127.0.0.1",
-    "CASSANDRA_PORT"            -> "19042",
-    "CASSANDRA_CONTACT_POINT_0" -> "127.0.0.1:19042",
-    "CASSANDRA_DC"              -> "datacenter1",
-    "ORIENTDB_HOST"             -> "127.0.0.1",
-    "ORIENTDB_PORT"             -> "12424"
-  )
+  private val host          = "127.0.0.1"
+  private val postgresPort  = 15432
+  private val mysqlPort     = 13306
+  private val sqlServerPort = 11433
+  private val oraclePort    = 11521
+  private val cassandraPort = 19042
+  private val orientDbPort  = 12424
 
-  private def container(key: TaskKey[String], service: String, schemaFiles: String*): Setting[?] =
-    key := Def.uncached(Def.task {
-      val base   = (ThisBuild / baseDirectory).value
-      val schema = (("build/setup_db_scripts.sh" +: schemaFiles).map(file => Hash.toHex(Hash(base / file)))).mkString
-      startContainer(streams.value.log, service, schema)
-    }.tag(Database).value)
+  private val postgresSchema       = "quill-sql-test/src/test/sql/postgres-schema.sql"
+  private val postgresDoobieSchema = "quill-sql-test/src/test/sql/postgres-doobie-schema.sql"
+  private val mysqlSchema          = "quill-sql-test/src/test/sql/mysql-schema.sql"
+  private val sqlServerSchema      = "quill-sql-test/src/test/sql/sqlserver-schema.sql"
+  private val oracleSchema         = "quill-sql-test/src/test/sql/oracle-schema.sql"
+  private val cassandraSchema      = "quill-cassandra/src/test/cql/cassandra-schema.cql"
+  private val sqliteSchema         = "quill-jdbc/src/test/resources/sql/sqlite-schema.sql"
 
-  private def ready(key: TaskKey[Unit], container: TaskKey[String], script: Def.Initialize[Task[String]]): Setting[?] =
-    key := Def.uncached(Def.cachedTask {
-      container.value
-      run(streams.value.log, script.value)
-    }.tag(Database).value)
+  private def start(service: String): Def.Initialize[Task[Unit]] =
+    Def.task(run(streams.value.log, Seq("docker", "compose", "up", "-d", service))).tag(Database)
+
+  private def ready(
+    key: TaskKey[Map[String, String]],
+    service: String,
+    setup: Def.Initialize[Task[Seq[Seq[String]]]],
+    files: Seq[String],
+    environment: (String, String)*
+  ): Setting[?] =
+    key := Def.uncached {
+      Def.task {
+        start(service).value
+        val log      = streams.value.log
+        val commands = setup.value
+        val store    = streams.value.cacheStoreFactory.make("loaded")
+        Tracked.inputChanged[(String, Seq[String]), Unit](store) { (changed, _) =>
+          if (changed) {
+            store.delete()
+            commands.foreach(run(log, _))
+          }
+        }((instance(service), hashes(files).value))
+      }.tag(Database).value
+      environment.toMap
+    }
 
   val buildSettings: Seq[Setting[?]] = Seq(
     Global / concurrentRestrictions ~= (_.map { rule =>
       Tags.customLimit(tags => rule(tags.updated(Tags.All, Tags.getInt(tags, Tags.All) - Tags.getInt(tags, Database))))
     }),
-    container(
-      postgresContainer,
+    ready(
+      postgresReady,
       "postgres",
-      "quill-sql-test/src/test/sql/postgres-schema.sql",
-      "quill-sql-test/src/test/sql/postgres-doobie-schema.sql"
+      Def.task(
+        Seq(Seq("bash", "build/setup_postgres.sh", host, postgresPort.toString, postgresSchema, postgresDoobieSchema))
+      ),
+      Seq("build/setup_postgres.sh", postgresSchema, postgresDoobieSchema),
+      "POSTGRES_HOST"     -> host,
+      "POSTGRES_PORT"     -> postgresPort.toString,
+      "POSTGRES_PASSWORD" -> "postgres"
     ),
-    container(mysqlContainer, "mysql", "quill-sql-test/src/test/sql/mysql-schema.sql"),
-    container(sqlServerContainer, "sqlserver", "quill-sql-test/src/test/sql/sqlserver-schema.sql"),
-    container(oracleContainer, "oracle", "quill-sql-test/src/test/sql/oracle-schema.sql"),
-    container(cassandraContainer, "cassandra", "quill-cassandra/src/test/cql/cassandra-schema.cql"),
-    container(orientDbContainer, "orientdb"),
-    ready(postgresReady, postgresContainer, Def.task("setup_postgres 127.0.0.1 15432")),
-    ready(mysqlReady, mysqlContainer, Def.task("setup_mysql 127.0.0.1 13306")),
+    ready(
+      mysqlReady,
+      "mysql",
+      Def.task(Seq(Seq("bash", "build/setup_mysql.sh", host, mysqlPort.toString, mysqlSchema))),
+      Seq("build/setup_mysql.sh", mysqlSchema),
+      "MYSQL_HOST"     -> host,
+      "MYSQL_PORT"     -> mysqlPort.toString,
+      "MYSQL_PASSWORD" -> "root"
+    ),
     ready(
       sqlServerReady,
-      sqlServerContainer,
-      Def.task(setupInContainer("sqlserver", "$SQL_SERVER_SCRIPT", "sqlserver-schema.sql", "setup_sqlserver"))
+      "sqlserver",
+      Def.task(setupInContainer("sqlserver", "build/setup_sqlserver.sh", sqlServerSchema)),
+      Seq("build/setup_sqlserver.sh", sqlServerSchema),
+      "SQL_SERVER_HOST" -> host,
+      "SQL_SERVER_PORT" -> sqlServerPort.toString
     ),
-    ready(oracleReady, oracleContainer, Def.task(s"setup_oracle 127.0.0.1 11521 ${sqllineClasspath.value}")),
+    ready(
+      oracleReady,
+      "oracle",
+      Def.task(
+        Seq(Seq("bash", "build/setup_oracle.sh", host, oraclePort.toString, sqllineClasspath.value, oracleSchema))
+      ),
+      Seq("build/setup_oracle.sh", oracleSchema),
+      "ORACLE_HOST" -> host,
+      "ORACLE_PORT" -> oraclePort.toString
+    ),
     ready(
       cassandraReady,
-      cassandraContainer,
-      Def.task(setupInContainer("cassandra", "$CASSANDRA_SCRIPT", "cassandra-schema.cql", "setup_cassandra"))
+      "cassandra",
+      Def.task(setupInContainer("cassandra", "build/setup_cassandra.sh", cassandraSchema)),
+      Seq("build/setup_cassandra.sh", cassandraSchema),
+      "CASSANDRA_HOST"            -> host,
+      "CASSANDRA_PORT"            -> cassandraPort.toString,
+      "CASSANDRA_CONTACT_POINT_0" -> s"$host:$cassandraPort",
+      "CASSANDRA_DC"              -> "datacenter1"
     ),
     sqllineClasspath := Def.uncached {
       val resolution = (LocalRootProject / dependencyResolution).value
@@ -110,14 +143,16 @@ object Databases {
       ).flatMap(module => resolution.retrieve(module, None, directory, log).fold(w => throw w.resolveException, identity))
         .mkString(java.io.File.pathSeparator)
     },
-    sqliteReady   := Def.uncached(Def.task(run(streams.value.log, "setup_sqlite")).tag(Database).value),
-    orientDbReady := Def.uncached { orientDbContainer.value; () }
+    sqliteReady := Def.uncached {
+      Def.task(run(streams.value.log, Seq("bash", "build/setup_sqlite.sh", sqliteSchema))).tag(Database).value
+      Map.empty[String, String]
+    },
+    orientDbReady := Def.uncached {
+      start("orientdb").value
+      Map("ORIENTDB_HOST" -> host, "ORIENTDB_PORT" -> orientDbPort.toString)
+    }
   )
 
-  def testsNeed(databases: TaskKey[Unit]*): Seq[Setting[?]] =
-    (Test / envVars := Def.uncached((Test / envVars).value ++ testEnvironment)) +: Seq(test, testSelected, testQuick).map { testTask =>
-      Test / testTask / testExecution := Def.uncached(
-        (Test / testTask / testExecution).dependsOn(databases.map(ThisBuild / _) *).value
-      )
-    }
+  def testsNeed(databases: TaskKey[Map[String, String]]*): Seq[Setting[?]] =
+    Seq(Test / envVars := Def.uncached((Test / envVars).value ++ databases.map(ThisBuild / _).join.value.flatten))
 }
