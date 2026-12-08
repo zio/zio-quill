@@ -59,79 +59,81 @@ object Databases {
     Def.task(run(streams.value.log, Seq("docker", "compose", "up", "-d", service))).tag(Database)
 
   private def ready(
-    key: TaskKey[Map[String, String]],
     service: String,
     setup: Def.Initialize[Task[Seq[Seq[String]]]],
     files: Seq[String],
     environment: (String, String)*
-  ): Setting[?] =
-    key := Def.uncached {
-      Def.task {
-        start(service).value
-        val log      = streams.value.log
-        val commands = setup.value
-        val store    = streams.value.cacheStoreFactory.make("loaded")
-        Tracked.inputChanged[(String, Seq[String]), Unit](store) { (changed, _) =>
-          if (changed) {
-            store.delete()
-            commands.foreach(run(log, _))
-          }
-        }((instance(service), hashes(files).value))
-      }.tag(Database).value
+  ): Def.Initialize[Task[Map[String, String]]] =
+    Def.task {
+      start(service).value
+      val log      = streams.value.log
+      val commands = setup.value
+      val store    = streams.value.cacheStoreFactory.make("loaded")
+      Tracked.inputChanged[(String, Seq[String]), Unit](store) { (changed, _) =>
+        if (changed) {
+          store.delete()
+          commands.foreach(run(log, _))
+        }
+      }((instance(service), hashes(files).value))
       environment.toMap
-    }
+    }.tag(Database)
 
   val buildSettings: Seq[Setting[?]] = Seq(
     Global / concurrentRestrictions ~= (_.map { rule =>
       Tags.customLimit(tags => rule(tags.updated(Tags.All, Tags.getInt(tags, Tags.All) - Tags.getInt(tags, Database))))
     }),
-    ready(
-      postgresReady,
-      "postgres",
-      Def.task(
-        Seq(Seq("bash", "build/setup_postgres.sh", host, postgresPort.toString, postgresSchema, postgresDoobieSchema))
-      ),
-      Seq("build/setup_postgres.sh", postgresSchema, postgresDoobieSchema),
-      "POSTGRES_HOST"     -> host,
-      "POSTGRES_PORT"     -> postgresPort.toString,
-      "POSTGRES_PASSWORD" -> "postgres"
+    postgresReady := Def.uncached(
+      ready(
+        "postgres",
+        Def.task(
+          Seq(Seq("bash", "build/setup_postgres.sh", host, postgresPort.toString, postgresSchema, postgresDoobieSchema))
+        ),
+        Seq("build/setup_postgres.sh", postgresSchema, postgresDoobieSchema),
+        "POSTGRES_HOST"     -> host,
+        "POSTGRES_PORT"     -> postgresPort.toString,
+        "POSTGRES_PASSWORD" -> "postgres"
+      ).value
     ),
-    ready(
-      mysqlReady,
-      "mysql",
-      Def.task(Seq(Seq("bash", "build/setup_mysql.sh", host, mysqlPort.toString, mysqlSchema))),
-      Seq("build/setup_mysql.sh", mysqlSchema),
-      "MYSQL_HOST"     -> host,
-      "MYSQL_PORT"     -> mysqlPort.toString,
-      "MYSQL_PASSWORD" -> "root"
+    mysqlReady := Def.uncached(
+      ready(
+        "mysql",
+        Def.task(Seq(Seq("bash", "build/setup_mysql.sh", host, mysqlPort.toString, mysqlSchema))),
+        Seq("build/setup_mysql.sh", mysqlSchema),
+        "MYSQL_HOST"     -> host,
+        "MYSQL_PORT"     -> mysqlPort.toString,
+        "MYSQL_PASSWORD" -> "root"
+      ).value
     ),
-    ready(
-      sqlServerReady,
-      "sqlserver",
-      Def.task(setupInContainer("sqlserver", "build/setup_sqlserver.sh", sqlServerSchema)),
-      Seq("build/setup_sqlserver.sh", sqlServerSchema),
-      "SQL_SERVER_HOST" -> host,
-      "SQL_SERVER_PORT" -> sqlServerPort.toString
+    sqlServerReady := Def.uncached(
+      ready(
+        "sqlserver",
+        Def.task(setupInContainer("sqlserver", "build/setup_sqlserver.sh", sqlServerSchema)),
+        Seq("build/setup_sqlserver.sh", sqlServerSchema),
+        "SQL_SERVER_HOST" -> host,
+        "SQL_SERVER_PORT" -> sqlServerPort.toString
+      ).value
     ),
-    ready(
-      oracleReady,
-      "oracle",
-      Def.task(
-        Seq(Seq("bash", "build/setup_oracle.sh", host, oraclePort.toString, sqllineClasspath.value, oracleSchema))
-      ),
-      Seq("build/setup_oracle.sh", oracleSchema),
-      "ORACLE_HOST" -> host,
-      "ORACLE_PORT" -> oraclePort.toString
+    oracleReady := Def.uncached(
+      ready(
+        "oracle",
+        Def.task(
+          Seq(Seq("bash", "build/setup_oracle.sh", host, oraclePort.toString, sqllineClasspath.value, oracleSchema))
+        ),
+        Seq("build/setup_oracle.sh", oracleSchema),
+        "ORACLE_HOST" -> host,
+        "ORACLE_PORT" -> oraclePort.toString
+      ).value
     ),
-    ready(
-      cassandraReady,
-      "cassandra",
-      Def.task(setupInContainer("cassandra", "build/setup_cassandra.sh", cassandraSchema)),
-      Seq("build/setup_cassandra.sh", cassandraSchema),
-      "CASSANDRA_HOST"            -> host,
-      "CASSANDRA_PORT"            -> cassandraPort.toString,
-      "CASSANDRA_CONTACT_POINT_0" -> s"$host:$cassandraPort",
-      "CASSANDRA_DC"              -> "datacenter1"
+    cassandraReady := Def.uncached(
+      ready(
+        "cassandra",
+        Def.task(setupInContainer("cassandra", "build/setup_cassandra.sh", cassandraSchema)),
+        Seq("build/setup_cassandra.sh", cassandraSchema),
+        "CASSANDRA_HOST"            -> host,
+        "CASSANDRA_PORT"            -> cassandraPort.toString,
+        "CASSANDRA_CONTACT_POINT_0" -> s"$host:$cassandraPort",
+        "CASSANDRA_DC"              -> "datacenter1"
+      ).value
     ),
     sqllineClasspath := Def.uncached {
       val resolution = (LocalRootProject / dependencyResolution).value
