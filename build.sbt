@@ -674,7 +674,6 @@ lazy val basicSettings = excludeFilterSettings ++ Seq(
   },
   Global / concurrentRestrictions += Tags.limit(Tags.Test, 1),
   Test / testForkedParallel                        := false,
-  Test / forkOptions                               := Def.uncached((Test / forkOptions).value.withWorkingDirectory(projectMatrixBaseDirectory.value)),
   scoverage.ScoverageKeys.coverageMinimumStmtTotal := 96,
   scoverage.ScoverageKeys.coverageFailOnMinimum    := false
 )
