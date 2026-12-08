@@ -55,6 +55,10 @@ object Databases {
   private val cassandraSchema      = "quill-cassandra/src/test/cql/cassandra-schema.cql"
   private val sqliteSchema         = "quill-jdbc/src/test/resources/sql/sqlite-schema.sql"
 
+  private val databases = Seq(postgresReady, mysqlReady, sqlServerReady, oracleReady, cassandraReady, sqliteReady, orientDbReady)
+
+  private def testTag(database: TaskKey[Map[String, String]]): Tags.Tag = Tags.Tag(database.key.label)
+
   private def start(service: String): Def.Initialize[Task[Unit]] =
     Def.task(run(streams.value.log, Seq("docker", "compose", "up", "-d", service))).tag(Database)
 
@@ -82,6 +86,7 @@ object Databases {
     Global / concurrentRestrictions ~= (_.map { rule =>
       Tags.customLimit(tags => rule(tags.updated(Tags.All, Tags.getInt(tags, Tags.All) - Tags.getInt(tags, Database))))
     }),
+    Global / concurrentRestrictions ++= databases.map(database => Tags.limit(testTag(database), 1)),
     postgresReady := Def.uncached(
       ready(
         "postgres",
@@ -156,5 +161,8 @@ object Databases {
   )
 
   def testsNeed(databases: TaskKey[Map[String, String]]*): Seq[Setting[?]] =
-    Seq(Test / envVars := Def.uncached((Test / envVars).value ++ databases.map(ThisBuild / _).join.value.flatten))
+    (Test / envVars := Def.uncached((Test / envVars).value ++ databases.map(ThisBuild / _).join.value.flatten)) +:
+      Seq(test, testSelected, testQuick).map { testTask =>
+        Test / testTask / tags ++= databases.map(database => testTag(database) -> 1)
+      }
 }
