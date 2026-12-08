@@ -44,7 +44,8 @@ class MetaDslMacro(val c: MacroContext) extends ValueComputation {
       new ${c.prefix}.QueryMeta[$t] {
         private[this] val _expanded = ${expandQuery[T](value)}
         def expand = _expanded
-        val extract = ${extract[T](value)}
+        val extract = ${extract[T](value, index => q"$index")}
+        override val extractFromColumns = _root_.scala.Some((columns: _root_.scala.Array[_root_.scala.Int]) => ${extract[T](value, index => q"columns($index)")})
       }
     """
   }
@@ -78,7 +79,7 @@ class MetaDslMacro(val c: MacroContext) extends ValueComputation {
     q"${c.prefix}.quote((q: zio.quill.Query[$t]) => q.map(x => x))"
   }
 
-  private def extract[T](value: Value)(implicit t: WeakTypeTag[T]): Tree = {
+  private def extract[T](value: Value, column: Int => Tree)(implicit t: WeakTypeTag[T]): Tree = {
     var index = -1
 
     val isNull =
@@ -99,7 +100,7 @@ class MetaDslMacro(val c: MacroContext) extends ValueComputation {
 
         case Scalar(_, tpe, decoder, optional) =>
           index += 1
-          FieldExpansion(q"$decoder($index, row, session)", q"!$isNull($index, row)")
+          FieldExpansion(q"$decoder(${column(index)}, row, session)", q"!$isNull(${column(index)}, row)")
 
         case Nested(_, tpe, params, optional) =>
           if (optional) {
