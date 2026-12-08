@@ -145,7 +145,7 @@ lazy val codegenModules = Seq(`quill-codegen`, `quill-codegen-jdbc`)
 lazy val bigdataModules = Seq(`quill-cassandra`, `quill-cassandra-zio`, `quill-cassandra-pekko`, `quill-orientdb`, `quill-spark`)
 
 lazy val aggregateSettings = Seq(
-  scalaVersion         := scala_v_13,
+  scalaVersion         := scala213Version,
   publishArtifact      := false,
   publish / skip       := true,
   publishLocal / skip  := true,
@@ -157,9 +157,9 @@ def aggregateProject(id: String, modules: Seq[ProjectReference]): Project =
     .settings(aggregateSettings *)
     .aggregate(modules *)
 
-def scala213(modules: Seq[ProjectMatrix]): Seq[ProjectReference] = modules.map(_.jvm(scala_v_13))
+def scala213(modules: Seq[ProjectMatrix]): Seq[ProjectReference] = modules.map(_.jvm(scala213Version))
 
-lazy val scala3  = aggregateProject("scala3", Seq(`quill-engine`.jvm(scala_v_30), `quill-util`.jvm(scala_v_30)))
+lazy val scala3  = aggregateProject("scala3", Seq(`quill-engine`.jvm(scala3Version), `quill-util`.jvm(scala3Version)))
 lazy val db      = aggregateProject("db", scala213(baseModules ++ dbModules))
 lazy val codegen = aggregateProject("codegen", scala213(codegenModules))
 lazy val bigdata = aggregateProject("bigdata", scala213(bigdataModules))
@@ -171,7 +171,7 @@ lazy val `quill` =
 
 lazy val `quill-util` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13, scala_v_30))
+    .jvmPlatform(scalaVersions = Seq(scala213Version, scala3Version))
     .settings(commonSettings *)
     .settings(
       Test / fork := true,
@@ -208,7 +208,7 @@ lazy val `quill-util` =
 
 lazy val `quill-engine` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13, scala_v_30))
+    .jvmPlatform(scalaVersions = Seq(scala213Version, scala3Version))
     .settings(commonSettings *)
     .settings(
       libraryDependencies ++= Seq(
@@ -225,7 +225,7 @@ lazy val `quill-engine` =
 
 lazy val `quill-core` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .settings(
       libraryDependencies ++= Seq(
@@ -242,7 +242,7 @@ lazy val `quill-core` =
 
 lazy val `quill-sql` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .dependsOn(
       `quill-engine` % "compile->compile",
@@ -252,7 +252,7 @@ lazy val `quill-sql` =
 
 lazy val `quill-sql-test` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .settings(noPublishSettings *)
     .dependsOn(
@@ -264,13 +264,13 @@ lazy val `quill-sql-test` =
 
 lazy val `quill-codegen` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .dependsOn(`quill-core` % "compile->compile;test->test")
 
 lazy val `quill-codegen-jdbc` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(Databases.testsNeed(Databases.postgresReady, Databases.mysqlReady, Databases.sqlServerReady, Databases.oracleReady, Databases.sqliteReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingLibraries *)
@@ -329,7 +329,7 @@ val debugMacro =
 
 lazy val `quill-jdbc` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .dependsOn(
@@ -341,7 +341,7 @@ lazy val `quill-jdbc` =
 
 lazy val `quill-jdbc-test-h2` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
@@ -353,7 +353,7 @@ lazy val `quill-jdbc-test-h2` =
 
 lazy val `quill-jdbc-test-mysql` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(Databases.testsNeed(Databases.mysqlReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
@@ -366,7 +366,7 @@ lazy val `quill-jdbc-test-mysql` =
 
 lazy val `quill-jdbc-test-oracle` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(Databases.testsNeed(Databases.oracleReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
@@ -379,7 +379,7 @@ lazy val `quill-jdbc-test-oracle` =
 
 lazy val `quill-jdbc-test-postgres` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(Databases.testsNeed(Databases.postgresReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
@@ -392,7 +392,7 @@ lazy val `quill-jdbc-test-postgres` =
 
 lazy val `quill-jdbc-test-sqlite` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(Databases.testsNeed(Databases.sqliteReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
@@ -405,7 +405,7 @@ lazy val `quill-jdbc-test-sqlite` =
 
 lazy val `quill-jdbc-test-sqlserver` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(Databases.testsNeed(Databases.sqlServerReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
@@ -419,7 +419,7 @@ lazy val `quill-jdbc-test-sqlserver` =
 ThisBuild / libraryDependencySchemes += "org.typelevel" %% "cats-effect" % "always"
 lazy val `quill-doobie` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(Databases.testsNeed(Databases.postgresReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
@@ -437,7 +437,7 @@ lazy val `quill-doobie` =
 
 lazy val `quill-zio` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .settings(
       Test / fork := true,
@@ -451,7 +451,7 @@ lazy val `quill-zio` =
 
 lazy val `quill-jdbc-zio` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(Databases.testsNeed(Databases.postgresReady, Databases.mysqlReady, Databases.sqlServerReady, Databases.oracleReady, Databases.sqliteReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
@@ -488,7 +488,7 @@ lazy val `quill-jdbc-zio` =
 
 lazy val `quill-spark` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonNoLogSettings *)
     .settings(
       Test / fork := true,
@@ -504,7 +504,7 @@ lazy val `quill-spark` =
 
 lazy val `quill-cassandra` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(Databases.testsNeed(Databases.cassandraReady) *)
     .settings(commonSettings *)
     .settings(
@@ -518,7 +518,7 @@ lazy val `quill-cassandra` =
 
 lazy val `quill-cassandra-zio` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(Databases.testsNeed(Databases.cassandraReady) *)
     .settings(commonSettings *)
     .settings(
@@ -534,7 +534,7 @@ lazy val `quill-cassandra-zio` =
 
 lazy val `quill-cassandra-pekko` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(Databases.testsNeed(Databases.cassandraReady) *)
     .settings(commonSettings *)
     .settings(
@@ -550,7 +550,7 @@ lazy val `quill-cassandra-pekko` =
 
 lazy val `quill-orientdb` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(Databases.testsNeed(Databases.orientDbReady) *)
     .settings(commonSettings *)
     .settings(
@@ -567,7 +567,7 @@ lazy val `quill-orientdb` =
 
 lazy val `quill-test-kit` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala_v_13))
+    .jvmPlatform(scalaVersions = Seq(scala213Version))
     .settings(commonSettings *)
     .settings(noPublishSettings *)
     .dependsOn(
@@ -644,8 +644,8 @@ def excludePaths(paths: Seq[String]) = {
   })
 }
 
-val scala_v_13 = "2.13.18"
-val scala_v_30 = "3.9.0"
+val scala213Version = "2.13.18"
+val scala3Version   = "3.9.0"
 
 val scalaCollectionCompatVersion = "2.14.0"
 
@@ -702,6 +702,7 @@ lazy val basicSettings = excludeFilterSettings ++ Seq(
   },
   Global / concurrentRestrictions += Tags.limit(Tags.Test, 1),
   Test / testForkedParallel                        := false,
+  Test / forkOptions                               := Def.uncached((Test / forkOptions).value.withWorkingDirectory(projectMatrixBaseDirectory.value)),
   scoverage.ScoverageKeys.coverageMinimumStmtTotal := 96,
   scoverage.ScoverageKeys.coverageFailOnMinimum    := false
 )
@@ -718,7 +719,7 @@ lazy val noPublishSettings = Seq(
 
 lazy val docs = project
   .in(file("zio-quill-docs"))
-  .settings(scalaVersion := scala_v_13)
+  .settings(scalaVersion := scala213Version)
   .enablePlugins(WebsitePlugin)
   .settings(coverageEnabled := false)
   .settings(
@@ -733,11 +734,11 @@ lazy val docs = project
       }
     },
     projectName    := "ZIO Quill",
-    mainModuleName := (`quill-core`.jvm(scala_v_13) / moduleName).value,
+    mainModuleName := (`quill-core`.jvm(scala213Version) / moduleName).value,
     // With Scala 2.12, these projects doc isn't compiling.
     ScalaUnidoc / unidoc / unidocProjectFilter := inAnyProject -- inProjects(
       (Seq(`quill-engine`, `quill-core`, `quill-orientdb`, `quill-doobie`).flatMap(_.projectRefs) :+
-        `quill-util`.jvm(scala_v_30)) *
+        `quill-util`.jvm(scala3Version)) *
     ),
     projectStage := ProjectStage.ProductionReady,
     readmeBanner :=
