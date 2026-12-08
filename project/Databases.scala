@@ -60,7 +60,7 @@ object Databases {
   private def testTag(database: TaskKey[Map[String, String]]): Tags.Tag = Tags.Tag(database.key.label)
 
   private def start(service: String): Def.Initialize[Task[Unit]] =
-    Def.task(run(streams.value.log, Seq("docker", "compose", "up", "-d", service))).tag(Database)
+    Def.task(run(streams.value.log, Seq("docker", "compose", "up", "-d", "--wait", service))).tag(Database)
 
   private def ready(
     service: String,
