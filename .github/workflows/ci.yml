@@ -35,10 +35,10 @@ jobs:
       fail-fast: false
       matrix:
         build:
-        - 3.x base
-        - 2.13.x db
-        - 2.13.x codegen
-        - 2.13.x bigdata
+        - scala3
+        - db
+        - codegen
+        - bigdata
     steps:
     - name: Git Checkout
       uses: actions/checkout@v7.0.1
@@ -55,11 +55,9 @@ jobs:
     - name: Cache Dependencies
       uses: coursier/cache-action@v9.0.1
     - name: Build modules
-      run: |-
-        read -r SCALA_VERSION MODULE <<< "${{ matrix.build }}"
-        export SCALA_VERSION
-        echo "SCALA_VERSION='$SCALA_VERSION'"
-        ./build/build.sh "$MODULE"
+      run: sbt --no-colors ${{ matrix.build }}/test
+      env:
+        JAVA_OPTS: -Dquill.macro.log=false -Xms4g -Xmx4g -Xss10m -XX:ReservedCodeCacheSize=256m -XX:+TieredCompilation
   docs:
     name: Docs
     runs-on: ubuntu-latest
@@ -204,9 +202,7 @@ jobs:
     - name: Cache Dependencies
       uses: coursier/cache-action@v9.0.1
     - name: Release
-      run: |-
-        sbt --no-colors ++2.13.x -Dquill.scala.version=2.13.x -Dquill.macro.log=false ci-release
-        sbt --no-colors ++3.x -Dquill.scala.version=3.x -Dquill.macro.log=false ci-release
+      run: sbt --no-colors -Dquill.macro.log=false ci-release
       env:
         CI_SNAPSHOT_RELEASE: publish
         CI_RELEASE: publishSigned
