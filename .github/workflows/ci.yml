@@ -60,9 +60,6 @@ jobs:
         export SCALA_VERSION
         echo "SCALA_VERSION='$SCALA_VERSION'"
         ./build/build.sh "$MODULE"
-      env:
-        POSTGRES_PASSWORD: postgres
-        MYSQL_PASSWORD: root
   docs:
     name: Docs
     runs-on: ubuntu-latest

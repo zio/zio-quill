@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS countrylanguage (
 INSERT INTO city VALUES (206, 'São Paulo', 'BRA', 'São Paulo', 9968485);
 INSERT INTO city VALUES (207, 'Rio de Janeiro', 'BRA', 'Rio de Janeiro', 5598953);
 INSERT INTO city VALUES (208, 'Salvador', 'BRA', 'Bahia', 2302832);
+INSERT INTO city VALUES (211, 'Brasília', 'BRA', 'Distrito Federal', 1969868);
 INSERT INTO city VALUES (456, 'London', 'GBR', 'England', 7285000);
 INSERT INTO city VALUES (457, 'Birmingham', 'GBR', 'England', 1013000);
 INSERT INTO city VALUES (458, 'Glasgow', 'GBR', 'Scotland', 619680);
@@ -51,6 +52,7 @@ INSERT INTO city VALUES (3795, 'Chicago', 'USA', 'Illinois', 2896016);
 INSERT INTO city VALUES (3796, 'Houston', 'USA', 'Texas', 1953631);
 INSERT INTO city VALUES (3797, 'Philadelphia', 'USA', 'Pennsylvania', 1517550);
 INSERT INTO city VALUES (3798, 'Phoenix', 'USA', 'Arizona', 1321045);
+INSERT INTO city VALUES (3813, 'Washington', 'USA', 'District of Columbia', 572059);
 INSERT INTO city VALUES (1450, 'Jerusalem', 'ISR', 'Jerusalem', 633700);
 INSERT INTO city VALUES (1451, 'Tel Aviv-Jaffa', 'ISR', 'Tel Aviv', 348100);
 INSERT INTO city VALUES (1454, 'Beerseba', 'ISR', 'Ha Darom', 163700);

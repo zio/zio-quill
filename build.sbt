@@ -8,6 +8,8 @@ import zio.sbt.githubactions.{Condition, Job, Step, Strategy}
 
 Global / onChangedBuildSource := ReloadOnSourceChanges
 
+inThisBuild(Databases.buildSettings)
+
 inThisBuild(
   List(
     organization := "dev.zio",
@@ -82,10 +84,6 @@ lazy val ciSettings: Seq[Setting[?]] = Seq(
                 |export SCALA_VERSION
                 |echo "SCALA_VERSION='$SCALA_VERSION'"
                 |./build/build.sh "$MODULE"""".stripMargin
-            ),
-            env = Map(
-              "POSTGRES_PASSWORD" -> "postgres",
-              "MYSQL_PASSWORD"    -> "root"
             )
           )
         )
@@ -368,6 +366,7 @@ lazy val `quill-codegen` =
 
 lazy val `quill-codegen-jdbc` =
   (project in file("quill-codegen-jdbc"))
+    .settings(Databases.testsNeed(Databases.postgresReady, Databases.mysqlReady, Databases.sqlServerReady, Databases.oracleReady, Databases.sqliteReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingLibraries *)
     .settings(
@@ -447,6 +446,7 @@ lazy val `quill-jdbc-test-h2` =
 
 lazy val `quill-jdbc-test-mysql` =
   (project in file("quill-jdbc-test-mysql"))
+    .settings(Databases.testsNeed(Databases.mysqlReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
@@ -458,6 +458,7 @@ lazy val `quill-jdbc-test-mysql` =
 
 lazy val `quill-jdbc-test-oracle` =
   (project in file("quill-jdbc-test-oracle"))
+    .settings(Databases.testsNeed(Databases.oracleReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
@@ -469,6 +470,7 @@ lazy val `quill-jdbc-test-oracle` =
 
 lazy val `quill-jdbc-test-postgres` =
   (project in file("quill-jdbc-test-postgres"))
+    .settings(Databases.testsNeed(Databases.postgresReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
@@ -480,6 +482,7 @@ lazy val `quill-jdbc-test-postgres` =
 
 lazy val `quill-jdbc-test-sqlite` =
   (project in file("quill-jdbc-test-sqlite"))
+    .settings(Databases.testsNeed(Databases.sqliteReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
@@ -491,6 +494,7 @@ lazy val `quill-jdbc-test-sqlite` =
 
 lazy val `quill-jdbc-test-sqlserver` =
   (project in file("quill-jdbc-test-sqlserver"))
+    .settings(Databases.testsNeed(Databases.sqlServerReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
@@ -503,6 +507,7 @@ lazy val `quill-jdbc-test-sqlserver` =
 ThisBuild / libraryDependencySchemes += "org.typelevel" %% "cats-effect" % "always"
 lazy val `quill-doobie` =
   (project in file("quill-doobie"))
+    .settings(Databases.testsNeed(Databases.postgresReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(
@@ -532,6 +537,7 @@ lazy val `quill-zio` =
 
 lazy val `quill-jdbc-zio` =
   (project in file("quill-jdbc-zio"))
+    .settings(Databases.testsNeed(Databases.postgresReady, Databases.mysqlReady, Databases.sqlServerReady, Databases.oracleReady, Databases.sqliteReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(
@@ -541,20 +547,21 @@ lazy val `quill-jdbc-zio` =
         "dev.zio"       %% "zio-json"   % "1.1.3"
       ),
       Test / testGrouping := Def.uncached {
+        val environment = (Test / envVars).value
         (Test / definedTests).value map { test =>
           if (test.name endsWith "IntegrationSpec")
             Tests.Group(
               name = test.name,
               tests = Seq(test),
               runPolicy = Tests.SubProcess(
-                ForkOptions().withRunJVMOptions(Vector("-Xmx200m"))
+                ForkOptions().withEnvVars(environment).withRunJVMOptions(Vector("-Xmx200m"))
               )
             )
           else
             Tests.Group(
               name = test.name,
               tests = Seq(test),
-              runPolicy = Tests.SubProcess(ForkOptions())
+              runPolicy = Tests.SubProcess(ForkOptions().withEnvVars(environment))
             ) // .withRunJVMOptions(Vector("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005"))
         }
       }
@@ -581,6 +588,7 @@ lazy val `quill-spark` =
 
 lazy val `quill-cassandra` =
   (project in file("quill-cassandra"))
+    .settings(Databases.testsNeed(Databases.cassandraReady) *)
     .settings(commonSettings *)
     .settings(
       Test / fork := true,
@@ -593,6 +601,7 @@ lazy val `quill-cassandra` =
 
 lazy val `quill-cassandra-zio` =
   (project in file("quill-cassandra-zio"))
+    .settings(Databases.testsNeed(Databases.cassandraReady) *)
     .settings(commonSettings *)
     .settings(
       Test / fork := true,
@@ -607,6 +616,7 @@ lazy val `quill-cassandra-zio` =
 
 lazy val `quill-cassandra-pekko` =
   (project in file("quill-cassandra-pekko"))
+    .settings(Databases.testsNeed(Databases.cassandraReady) *)
     .settings(commonSettings *)
     .settings(
       Test / fork := true,
@@ -621,6 +631,7 @@ lazy val `quill-cassandra-pekko` =
 
 lazy val `quill-orientdb` =
   (project in file("quill-orientdb"))
+    .settings(Databases.testsNeed(Databases.orientDbReady) *)
     .settings(commonSettings *)
     .settings(
       Test / fork := true,
