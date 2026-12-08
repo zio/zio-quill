@@ -146,8 +146,11 @@ object Databases {
         .mkString(java.io.File.pathSeparator)
     },
     sqliteReady := Def.uncached {
-      Def.task(run(streams.value.log, Seq("bash", "build/setup_sqlite.sh", sqliteSchema))).tag(Database).value
-      Map.empty[String, String]
+      Def.task {
+        val database = ((ThisBuild / baseDirectory).value / "target" / "quill_test.db").getPath
+        run(streams.value.log, Seq("bash", "build/setup_sqlite.sh", database, sqliteSchema))
+        Map("SQLITE_DATABASE" -> database)
+      }.tag(Database).value
     },
     orientDbReady := Def.uncached {
       start("orientdb").value
