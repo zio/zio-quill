@@ -72,6 +72,30 @@ CREATE TABLE OrderTestEntity(
     PRIMARY KEY(id, i)
 ) WITH CLUSTERING ORDER BY (i ASC);
 
+CREATE TABLE OrderTestEntitySync(
+    id INT,
+    i Int,
+    PRIMARY KEY(id, i)
+) WITH CLUSTERING ORDER BY (i ASC);
+
+CREATE TABLE OrderTestEntityAsync(
+    id INT,
+    i Int,
+    PRIMARY KEY(id, i)
+) WITH CLUSTERING ORDER BY (i ASC);
+
+CREATE TABLE OrderTestEntityZio(
+    id INT,
+    i Int,
+    PRIMARY KEY(id, i)
+) WITH CLUSTERING ORDER BY (i ASC);
+
+CREATE TABLE OrderTestEntityStreaming(
+    id INT,
+    i Int,
+    PRIMARY KEY(id, i)
+) WITH CLUSTERING ORDER BY (i ASC);
+
 CREATE TABLE TestEntity(
     id INT PRIMARY KEY,
     s VARCHAR,

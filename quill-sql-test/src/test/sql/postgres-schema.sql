@@ -173,4 +173,9 @@ CREATE TABLE Contact_Snake(
     age int,
     address_fk int,
     extra_info VARCHAR(255)
-)
+);
+
+-- For testing ColumnsFlicer query plan generation
+-- (i.e. queries where physical absence of a column should generate a different query plan)
+create table PersonT(id serial primary key, first varchar(255), last varchar(255), age int);
+create table AddressT(ownerId int unique, street varchar(255), CONSTRAINT fk_person FOREIGN KEY(ownerId) REFERENCES PersonT(id));
