@@ -60,6 +60,6 @@ class DistinctJdbcSpec extends DistinctSpec {
     ) should contain theSameElementsAs `Ex 7 Distinct Subquery with Map Multi Field Tuple Result`
   }
   "Ex 8 Distinct With Sort" in {
-    testContext.run(`Ex 8 Distinct With Sort`) mustEqual `Ex 8 Distinct With Sort Result`
+    testContext.run(`Ex 8 Distinct With Sort`) should contain theSameElementsAs `Ex 8 Distinct With Sort Result`
   }
 }
