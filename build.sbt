@@ -1,4 +1,5 @@
 import java.io.{File => JFile}
+import ScalaRows.*
 import com.jsuereth.sbtpgp.PgpKeys.publishSigned
 
 import zio.sbt.ZioSbtCiPlugin.{releaseJobs, CacheDependencies, Checkout, SetupJava, SetupSBT}
@@ -62,7 +63,7 @@ lazy val ciSettings: Seq[Setting[?]] = Seq(
         name = "Build ${{ matrix.build }}",
         strategy = Some(
           Strategy(
-            matrix = Map("build" -> List("scala3", "db", "codegen", "bigdata")),
+            matrix = Map("build" -> List("scala3", "scala3db", "scala3bigdata", "db", "codegen", "bigdata")),
             failFast = false
           )
         ),
@@ -158,15 +159,25 @@ def aggregateProject(id: String, modules: Seq[ProjectReference]): Project =
 
 def scala213(modules: Seq[ProjectMatrix]): Seq[ProjectReference] = modules.map(_.jvm(scala213Version))
 
-lazy val scala3  = aggregateProject("scala3", Seq(`quill-engine`.jvm(scala3Version), `quill-util`.jvm(scala3Version)))
-lazy val db      = aggregateProject("db", scala213(baseModules ++ dbModules))
-lazy val codegen = aggregateProject("codegen", scala213(codegenModules))
-lazy val bigdata = aggregateProject("bigdata", scala213(bigdataModules))
+lazy val scala3BaseModules = Seq(`quill-engine`, `quill-util`, `quill-sql`, `quill-sql-test`)
+
+lazy val scala3DbModules = Seq(`quill-jdbc`, `quill-doobie`, `quill-zio`, `quill-jdbc-zio`, `quill-caliban`)
+
+lazy val scala3BigdataModules = Seq(`quill-cassandra`, `quill-cassandra-zio`)
+
+def scala3Rows(modules: Seq[ProjectMatrix]): Seq[ProjectReference] = modules.map(_.jvm(scala3Version))
+
+lazy val scala3        = aggregateProject("scala3", scala3Rows(scala3BaseModules))
+lazy val scala3db      = aggregateProject("scala3db", scala3Rows(scala3DbModules))
+lazy val scala3bigdata = aggregateProject("scala3bigdata", scala3Rows(scala3BigdataModules))
+lazy val db            = aggregateProject("db", scala213(baseModules ++ dbModules))
+lazy val codegen       = aggregateProject("codegen", scala213(codegenModules))
+lazy val bigdata       = aggregateProject("bigdata", scala213(bigdataModules))
 
 lazy val `quill` =
   (project in file("."))
     .settings(aggregateSettings *)
-    .aggregate(scala3, db, codegen, bigdata)
+    .aggregate(scala3, scala3db, scala3bigdata, db, codegen, bigdata)
 
 lazy val `quill-util` =
   projectMatrix
@@ -214,24 +225,35 @@ lazy val `quill-core` =
 
 lazy val `quill-sql` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
-    .settings(commonSettings *)
-    .dependsOn(
-      `quill-engine` % "compile->compile",
-      `quill-core`   % "compile->compile"
+    .scala2Row(_.dependsOn(`quill-core`.jvm(scala213Version) % "compile->compile"))
+    .scala3Row(
+      _.settings(
+        libraryDependencies ++= Seq(
+          "io.suzaku"                  %% "boopickle"              % "1.5.0",
+          "com.lihaoyi"                %% "pprint"                 % "0.9.6",
+          "dev.zio"                    %% "zio"                    % Version.zio,
+          "com.typesafe.scala-logging" %% "scala-logging"          % "3.9.6",
+          "org.scalatest"              %% "scalatest-mustmatchers" % "3.2.20" % Test,
+          "com.vladsch.flexmark"        % "flexmark-all"           % "0.64.8" % Test
+        )
+      ).dependsOn(`quill-util`.jvm(scala3Version) % "compile->compile")
     )
+    .settings(commonSettings *)
+    .dependsOn(`quill-engine` % "compile->compile")
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-sql-test` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .scala2Row(
+      _.dependsOn(
+        `quill-core`.jvm(scala213Version)     % "test->test",
+        `quill-test-kit`.jvm(scala213Version) % "test->test"
+      )
+    )
+    .scala3Row(_.settings(Test / testOptions += Tests.Argument("-oF")))
     .settings(commonSettings *)
     .settings(noPublishSettings *)
-    .dependsOn(
-      `quill-sql`,
-      `quill-core`     % "test->test",
-      `quill-test-kit` % "test->test"
-    )
+    .dependsOn(`quill-sql` % "compile->compile;test->test")
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-codegen` =
@@ -301,14 +323,19 @@ val debugMacro =
 
 lazy val `quill-jdbc` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .scala2Row(
+      _.dependsOn(
+        `quill-core`.jvm(scala213Version)     % "test->test",
+        `quill-test-kit`.jvm(scala213Version) % "test->test"
+      )
+    )
+    .scala3Row(
+      _.settings(Databases.testsNeed(Databases.postgresReady, Databases.mysqlReady, Databases.sqlServerReady, Databases.oracleReady, Databases.sqliteReady) *)
+        .dependsOn(`quill-sql`.jvm(scala3Version) % "test->test")
+    )
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
-    .dependsOn(
-      `quill-sql`      % "compile->compile",
-      `quill-core`     % "test->test",
-      `quill-test-kit` % "test->test"
-    )
+    .dependsOn(`quill-sql` % "compile->compile")
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-test-h2` =
@@ -391,7 +418,8 @@ lazy val `quill-jdbc-test-sqlserver` =
 ThisBuild / libraryDependencySchemes += "org.typelevel" %% "cats-effect" % "always"
 lazy val `quill-doobie` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .scala2Row(_.dependsOn(`quill-sql-test`.jvm(scala213Version) % "test->test"))
+    .scala3Row(_.dependsOn(`quill-jdbc`.jvm(scala3Version) % "test->test"))
     .settings(Databases.testsNeed(Databases.postgresReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
@@ -401,15 +429,13 @@ lazy val `quill-doobie` =
         "org.typelevel" %% "doobie-postgres" % "1.0.0-RC14" % Test
       )
     )
-    .dependsOn(
-      `quill-jdbc`     % "compile->compile",
-      `quill-sql-test` % "test->test"
-    )
+    .dependsOn(`quill-jdbc` % "compile->compile")
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-zio` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .scala2Row(_.dependsOn(`quill-core`.jvm(scala213Version) % "compile->compile;test->test"))
+    .scala3Row(_.dependsOn(`quill-sql`.jvm(scala3Version) % "compile->compile;test->test"))
     .settings(commonSettings *)
     .settings(
       Test / fork := true,
@@ -418,12 +444,12 @@ lazy val `quill-zio` =
         "dev.zio" %% "zio-streams" % Version.zio
       )
     )
-    .dependsOn(`quill-core` % "compile->compile;test->test")
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-zio` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .scala2Row()
+    .scala3Row(_.dependsOn(`quill-sql`.jvm(scala3Version) % "test->test"))
     .settings(Databases.testsNeed(Databases.postgresReady, Databases.mysqlReady, Databases.sqlServerReady, Databases.oracleReady, Databases.sqliteReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
@@ -458,6 +484,22 @@ lazy val `quill-jdbc-zio` =
     .dependsOn(`quill-jdbc` % "compile->compile;test->test")
     .enablePlugins(MimaPlugin)
 
+lazy val `quill-caliban` =
+  projectMatrix
+    .jvmPlatform(scalaVersions = Seq(scala3Version))
+    .settings(Databases.testsNeed(Databases.postgresReady) *)
+    .settings(commonSettings *)
+    .settings(
+      Test / fork := true,
+      libraryDependencies ++= Seq(
+        "com.github.ghostdogpr" %% "caliban-quick"          % "3.2.1",
+        "org.scalatest"         %% "scalatest-mustmatchers" % "3.2.20"  % Test,
+        "org.postgresql"         % "postgresql"             % "42.7.15" % Test
+      )
+    )
+    .dependsOn(`quill-jdbc-zio` % "compile->compile")
+    .enablePlugins(MimaPlugin)
+
 lazy val `quill-spark` =
   projectMatrix
     .jvmPlatform(scalaVersions = Seq(scala213Version))
@@ -476,7 +518,8 @@ lazy val `quill-spark` =
 
 lazy val `quill-cassandra` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .scala2Row(_.dependsOn(`quill-core`.jvm(scala213Version) % "compile->compile;test->test"))
+    .scala3Row(_.dependsOn(`quill-sql`.jvm(scala3Version) % "compile->compile;test->test"))
     .settings(Databases.testsNeed(Databases.cassandraReady) *)
     .settings(commonSettings *)
     .settings(
@@ -485,12 +528,12 @@ lazy val `quill-cassandra` =
         "com.datastax.oss" % "java-driver-core" % "4.17.0"
       )
     )
-    .dependsOn(`quill-core` % "compile->compile;test->test")
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-cassandra-zio` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .scala2Row()
+    .scala3Row()
     .settings(Databases.testsNeed(Databases.cassandraReady) *)
     .settings(commonSettings *)
     .settings(
@@ -550,15 +593,18 @@ lazy val `quill-test-kit` =
 
 lazy val jdbcTestingLibraries = Seq(
   libraryDependencies ++= Seq(
-    "com.zaxxer"              % "HikariCP"                % "7.1.0" exclude ("org.slf4j", "*"),
-    "com.mysql"               % "mysql-connector-j"       % "26.10.0"     % Test,
-    "com.h2database"          % "h2"                      % "2.5.252"     % Test,
-    "org.postgresql"          % "postgresql"              % "42.7.15"     % Test,
-    "org.xerial"              % "sqlite-jdbc"             % "3.54.1.0"    % Test,
-    "com.microsoft.sqlserver" % "mssql-jdbc"              % "7.4.1.jre11" % Test,
-    "com.oracle.ojdbc"        % "ojdbc8"                  % "19.3.0.0"    % Test,
-    "org.mockito"            %% "mockito-scala-scalatest" % "1.17.45"     % Test
-  )
+    "com.zaxxer"              % "HikariCP"          % "7.1.0" exclude ("org.slf4j", "*"),
+    "com.mysql"               % "mysql-connector-j" % "26.10.0"     % Test,
+    "com.h2database"          % "h2"                % "2.5.252"     % Test,
+    "org.postgresql"          % "postgresql"        % "42.7.15"     % Test,
+    "org.xerial"              % "sqlite-jdbc"       % "3.54.1.0"    % Test,
+    "com.microsoft.sqlserver" % "mssql-jdbc"        % "7.4.1.jre11" % Test,
+    "com.oracle.ojdbc"        % "ojdbc8"            % "19.3.0.0"    % Test
+  ),
+  libraryDependencies ++= {
+    if (scalaBinaryVersion.value == "2.13") Seq("org.mockito" %% "mockito-scala-scalatest" % "1.17.45" % Test)
+    else Seq.empty
+  }
 )
 
 lazy val excludeFilterSettings = Seq(
@@ -615,9 +661,6 @@ def excludePaths(paths: Seq[String]) = {
     exclude
   })
 }
-
-val scala213Version = "2.13.18"
-val scala3Version   = "3.9.0"
 
 val scalaCollectionCompatVersion = "2.14.0"
 

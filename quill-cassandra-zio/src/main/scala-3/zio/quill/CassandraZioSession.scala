@@ -5,7 +5,6 @@ import com.typesafe.config.Config
 import zio.quill.context.{ AsyncFutureCache, CassandraSession, SyncCache }
 import zio.quill.util.LoadConfig
 import zio.{ ZIO, ZLayer }
-import scala.tools.nsc.interpreter.Naming.sessionNames
 
 case class CassandraZioSession(
   override val session:                    CqlSession,
