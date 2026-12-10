@@ -557,7 +557,7 @@ lazy val jdbcTestingLibraries = Seq(
     "org.xerial"              % "sqlite-jdbc"             % "3.54.1.0"    % Test,
     "com.microsoft.sqlserver" % "mssql-jdbc"              % "7.4.1.jre11" % Test,
     "com.oracle.ojdbc"        % "ojdbc8"                  % "19.3.0.0"    % Test,
-    "org.mockito"            %% "mockito-scala-scalatest" % "1.17.45"     % Test
+    "org.mockito"            %% "mockito-scala-scalatest" % "2.2.4"       % Test
   )
 )
 
