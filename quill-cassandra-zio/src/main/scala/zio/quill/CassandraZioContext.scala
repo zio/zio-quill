@@ -49,7 +49,7 @@ class CassandraZioContext[+N <: NamingStrategy](val naming: N)
   override type Environment = CassandraZioSession
 
   override type StreamResult[T] = CStream[T]
-  override type RunActionResult = Unit
+  override type RunActionResult = AsyncResultSet
   override type Result[T]       = CIO[T]
 
   override type RunQueryResult[T]       = List[T]
@@ -137,13 +137,16 @@ class CassandraZioContext[+N <: NamingStrategy](val naming: N)
     } yield singleRow
   }
 
-  def executeAction(cql: String, prepare: Prepare = identityPrepare)(info: ExecutionInfo, dc: Runner): CIO[Unit] =
+  def executeAction(cql: String, prepare: Prepare = identityPrepare)(
+    info: ExecutionInfo,
+    dc: Runner
+  ): CIO[RunActionResult] =
     simpleBlocking {
       for {
         csession <- ZIO.service[CassandraZioSession]
         r        <- prepareRowAndLog(cql, prepare).provideEnvironment(ZEnvironment(csession))
-        _        <- ZIO.fromCompletionStage(csession.session.executeAsync(r))
-      } yield ()
+        result   <- ZIO.fromCompletionStage(csession.session.executeAsync(r))
+      } yield result
     }
 
   // TODO: Cassandra batch actions applicable to insert/update/delete and  described here:

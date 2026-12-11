@@ -1,5 +1,7 @@
 package zio.quill.context.cassandra
 
+import com.datastax.oss.driver.api.core.cql.AsyncResultSet
+import com.datastax.oss.driver.api.core.cql.ResultSet
 import zio.quill._
 import zio.quill.base.Spec
 import zio.quill.context.ExecutionInfo
@@ -14,10 +16,11 @@ class CassandraContextSpec extends Spec {
     "async" in {
       import testAsyncDB._
       case class TestEntity(id: Int, s: String, i: Int, l: Long, o: Int)
-      val update = quote {
+      val update: Quoted[Update[TestEntity]] = quote {
         query[TestEntity].filter(_.id == lift(1)).update(_.i -> lift(1))
       }
-      await(testAsyncDB.run(update)) mustEqual (())
+      val result: AsyncResultSet = await(testAsyncDB.run(update))
+      result.wasApplied mustBe true
     }
     "sync" in {
       import testSyncDB._
@@ -25,7 +28,8 @@ class CassandraContextSpec extends Spec {
       val update = quote {
         query[TestEntity].filter(_.id == lift(1)).update(_.i -> lift(1))
       }
-      testSyncDB.run(update) mustEqual (())
+      val result: ResultSet = testSyncDB.run(update)
+      result.wasApplied mustBe true
     }
   }
 
