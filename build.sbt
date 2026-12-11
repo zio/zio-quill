@@ -464,7 +464,7 @@ lazy val `quill-spark` =
     .settings(commonNoLogSettings *)
     .settings(
       Test / fork := true,
-      libraryDependencies ++= Seq("org.apache.spark" %% "spark-sql" % "3.5.10"),
+      libraryDependencies ++= Seq("org.apache.spark" %% "spark-sql" % "4.3.0"),
       excludeDependencies ++= Seq("ch.qos.logback" % "logback-classic")
     )
     .dependsOn(
