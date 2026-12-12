@@ -185,7 +185,7 @@ lazy val `quill-engine` =
     .settings(
       libraryDependencies ++= Seq(
         "com.typesafe"                  % "config"        % "1.4.10",
-        "com.typesafe.scala-logging"   %% "scala-logging" % "3.9.6",
+        "com.typesafe.scala-logging"   %% "scala-logging" % "4.0.0",
         ("com.github.takayahilton"     %% "sql-formatter" % "1.2.1").cross(CrossVersion.for3Use2_13),
         "io.suzaku"                    %% "boopickle"     % "1.5.0",
         "com.lihaoyi"                  %% "pprint"        % "0.9.6",
@@ -205,7 +205,7 @@ lazy val `quill-core` =
         "dev.zio"                    %% "zio-logging"   % "2.5.5",
         "dev.zio"                    %% "zio"           % Version.zio,
         "dev.zio"                    %% "zio-streams"   % Version.zio,
-        "com.typesafe.scala-logging" %% "scala-logging" % "3.9.6"
+        "com.typesafe.scala-logging" %% "scala-logging" % "4.0.0"
       ),
       Test / fork := true
     )
