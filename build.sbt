@@ -196,7 +196,7 @@ lazy val `quill-engine` =
     .settings(
       libraryDependencies ++= Seq(
         "com.typesafe"                  % "config"        % "1.4.10",
-        "com.typesafe.scala-logging"   %% "scala-logging" % "3.9.6",
+        "com.typesafe.scala-logging"   %% "scala-logging" % "4.0.0",
         ("com.github.takayahilton"     %% "sql-formatter" % "1.2.1").cross(CrossVersion.for3Use2_13),
         "io.suzaku"                    %% "boopickle"     % "1.5.0",
         "com.lihaoyi"                  %% "pprint"        % "0.9.6",
@@ -216,7 +216,7 @@ lazy val `quill-core` =
         "dev.zio"                    %% "zio-logging"   % "2.5.5",
         "dev.zio"                    %% "zio"           % Version.zio,
         "dev.zio"                    %% "zio-streams"   % Version.zio,
-        "com.typesafe.scala-logging" %% "scala-logging" % "3.9.6"
+        "com.typesafe.scala-logging" %% "scala-logging" % "4.0.0"
       ),
       Test / fork := true
     )
@@ -232,7 +232,7 @@ lazy val `quill-sql` =
           "io.suzaku"                  %% "boopickle"              % "1.5.0",
           "com.lihaoyi"                %% "pprint"                 % "0.9.6",
           "dev.zio"                    %% "zio"                    % Version.zio,
-          "com.typesafe.scala-logging" %% "scala-logging"          % "3.9.6",
+          "com.typesafe.scala-logging" %% "scala-logging"          % "4.0.0",
           "org.scalatest"              %% "scalatest-mustmatchers" % "3.2.20" % Test,
           "com.vladsch.flexmark"        % "flexmark-all"           % "0.64.8" % Test
         )
@@ -506,7 +506,7 @@ lazy val `quill-spark` =
     .settings(commonNoLogSettings *)
     .settings(
       Test / fork := true,
-      libraryDependencies ++= Seq("org.apache.spark" %% "spark-sql" % "3.4.4"),
+      libraryDependencies ++= Seq("org.apache.spark" %% "spark-sql" % "3.5.10"),
       excludeDependencies ++= Seq("ch.qos.logback" % "logback-classic")
     )
     .dependsOn(
@@ -597,12 +597,12 @@ lazy val jdbcTestingLibraries = Seq(
     "com.mysql"               % "mysql-connector-j" % "26.10.0"     % Test,
     "com.h2database"          % "h2"                % "2.5.252"     % Test,
     "org.postgresql"          % "postgresql"        % "42.7.15"     % Test,
-    "org.xerial"              % "sqlite-jdbc"       % "3.54.1.0"    % Test,
+    "org.xerial"              % "sqlite-jdbc"       % "3.55.0.0"    % Test,
     "com.microsoft.sqlserver" % "mssql-jdbc"        % "7.4.1.jre11" % Test,
     "com.oracle.ojdbc"        % "ojdbc8"            % "19.3.0.0"    % Test
   ),
   libraryDependencies ++= {
-    if (scalaBinaryVersion.value == "2.13") Seq("org.mockito" %% "mockito-scala-scalatest" % "1.17.45" % Test)
+    if (scalaBinaryVersion.value == "2.13") Seq("org.mockito" %% "mockito-scala-scalatest" % "2.2.4" % Test)
     else Seq.empty
   }
 )
