@@ -526,7 +526,7 @@ lazy val `quill-orientdb` =
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq(
-        "com.orientechnologies" % "orientdb-graphdb" % "3.2.58"
+        "com.orientechnologies" % "orientdb-graphdb" % "3.2.59"
       )
     )
     .dependsOn(
