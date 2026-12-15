@@ -11,22 +11,20 @@ inThisBuild(Databases.buildSettings)
 inThisBuild(
   List(
     organization := "dev.zio",
-    homepage     := Some(url("https://zio.dev/zio-quill")),
-    licenses     := List(("Apache License 2.0", url("http://www.apache.org/licenses/LICENSE-2.0"))),
+    homepage     := Some(uri("https://zio.dev/zio-quill")),
+    licenses     := List(("Apache License 2.0", uri("http://www.apache.org/licenses/LICENSE-2.0"))),
     developers   := List(
-      Developer("fwbrasil", "Flavio W. Brasil", "", url("https://github.com/fwbrasil")),
-      Developer("deusaquilus", "Alexander Ioffe", "", url("https://github.com/deusaquilus"))
+      Developer("fwbrasil", "Flavio W. Brasil", "", uri("https://github.com/fwbrasil")),
+      Developer("deusaquilus", "Alexander Ioffe", "", uri("https://github.com/deusaquilus"))
     ),
     scmInfo := Some(
-      ScmInfo(url("https://github.com/zio/zio-quill"), "git:git@github.com:zio/zio-quill.git")
+      ScmInfo(uri("https://github.com/zio/zio-quill"), "git:git@github.com:zio/zio-quill.git")
     ),
     publishTo := {
       val centralSnapshots = "https://central.sonatype.com/repository/maven-snapshots/"
       if (isSnapshot.value) Some("central-snapshots" at centralSnapshots)
       else localStaging.value
     },
-    scalafmtCheck     := true,
-    scalafmtSbtCheck  := true,
     scalafmtOnCompile := !insideCI.value
   ) ++ ciSettings
 )
@@ -436,7 +434,7 @@ lazy val `quill-jdbc-zio` =
       Test / testGrouping := Def.uncached {
         val environment = (Test / envVars).value
         (Test / definedTests).value map { test =>
-          if (test.name endsWith "IntegrationSpec")
+          if (test.name.endsWith("IntegrationSpec"))
             Tests.Group(
               name = test.name,
               tests = Seq(test),
@@ -464,7 +462,7 @@ lazy val `quill-spark` =
     .settings(commonNoLogSettings *)
     .settings(
       Test / fork := true,
-      libraryDependencies ++= Seq("org.apache.spark" %% "spark-sql" % "3.5.10"),
+      libraryDependencies ++= Seq("org.apache.spark" %% "spark-sql" % "4.3.0"),
       excludeDependencies ++= Seq("ch.qos.logback" % "logback-classic")
     )
     .dependsOn(
@@ -550,7 +548,7 @@ lazy val `quill-test-kit` =
 
 lazy val jdbcTestingLibraries = Seq(
   libraryDependencies ++= Seq(
-    "com.zaxxer"              % "HikariCP"                % "7.1.0" exclude ("org.slf4j", "*"),
+    ("com.zaxxer"             % "HikariCP"                % "7.1.0").excludeAll(ExclusionRule("org.slf4j")),
     "com.mysql"               % "mysql-connector-j"       % "26.10.0"     % Test,
     "com.h2database"          % "h2"                      % "2.5.252"     % Test,
     "org.postgresql"          % "postgresql"              % "42.7.15"     % Test,
@@ -583,7 +581,7 @@ lazy val jdbcTestingSettings = excludeFilterSettings ++ jdbcTestingLibraries ++ 
 def excludePaths(paths: Seq[String]) = {
   def isBasePathExcluded(path: String) =
     paths.exists { srcDir =>
-      (path contains srcDir)
+      path.contains(srcDir)
     }
   def isKeptOverride(path: String): Boolean =
     excludeTests match {
