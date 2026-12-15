@@ -40,6 +40,10 @@ services:
       - ORIENTDB_ROOT_PASSWORD=root
       - ORIENTDB_OPTS_MEMORY=-XX:NativeMemoryTracking=summary -XX:CompressedClassSpaceSize=200m -Xms256m -Xmx512m -XX:MetaspaceSize=32m -XX:MaxMetaspaceSize=64m -Xss256k
     init: true
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/2424"]
+      interval: 2s
+      retries: 60
 
   sqlserver:
     build:
