@@ -1,6 +1,7 @@
 package zio.quill
 
-import com.datastax.oss.driver.api.core.{CqlSession, CqlSessionBuilder}
+import com.datastax.oss.driver.api.core.CqlSession
+import com.datastax.oss.driver.api.core.cql.AsyncResultSet
 import com.typesafe.config.Config
 import zio.quill.context.ExecutionInfo
 import zio.quill.context.cassandra.util.FutureConversions._
@@ -30,7 +31,7 @@ class CassandraAsyncContext[+N <: NamingStrategy](
   override type Result[T]               = Future[T]
   override type RunQueryResult[T]       = List[T]
   override type RunQuerySingleResult[T] = T
-  override type RunActionResult         = Unit
+  override type RunActionResult         = AsyncResultSet
   override type RunBatchActionResult    = Unit
   override type Runner                  = Unit
 
@@ -58,7 +59,7 @@ class CassandraAsyncContext[+N <: NamingStrategy](
     executionContext: ExecutionContext
   ): Result[RunActionResult] = {
     val statement = prepareAsyncAndGetStatement(cql, prepare, this, logger)
-    statement.flatMap(st => session.executeAsync(st).asScala).map(_ => ())
+    statement.flatMap(st => session.executeAsync(st).asScala)
   }
 
   def executeBatchAction(

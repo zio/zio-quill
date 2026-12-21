@@ -1,6 +1,7 @@
 package zio.quill
 
 import com.datastax.oss.driver.api.core.CqlSession
+import com.datastax.oss.driver.api.core.cql.ResultSet
 import com.typesafe.config.Config
 import zio.quill.context.ExecutionInfo
 import zio.quill.monad.SyncIOMonad
@@ -24,7 +25,7 @@ class CassandraSyncContext[+N <: NamingStrategy](
   override type Result[T]               = T
   override type RunQueryResult[T]       = List[T]
   override type RunQuerySingleResult[T] = T
-  override type RunActionResult         = Unit
+  override type RunActionResult         = ResultSet
   override type RunBatchActionResult    = Unit
 
   override def performIO[T](io: IO[T, _], transactional: Boolean = false): Result[T] = {
@@ -48,11 +49,10 @@ class CassandraSyncContext[+N <: NamingStrategy](
   )(info: ExecutionInfo, dc: Runner): T =
     handleSingleResult(cql, executeQuery(cql, prepare, extractor)(info, dc))
 
-  def executeAction(cql: String, prepare: Prepare = identityPrepare)(info: ExecutionInfo, dc: Runner): Unit = {
+  def executeAction(cql: String, prepare: Prepare = identityPrepare)(info: ExecutionInfo, dc: Runner): ResultSet = {
     val (params, bs) = prepare(this.prepare(cql), this)
     logger.logQuery(cql, params)
     session.execute(bs)
-    ()
   }
 
   def executeBatchAction(groups: List[BatchGroup])(info: ExecutionInfo, dc: Runner): Unit =

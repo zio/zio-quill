@@ -1,6 +1,6 @@
 package zio.quill.cassandrazio
 
-import com.datastax.oss.driver.api.core.cql.{BoundStatement, Row}
+import com.datastax.oss.driver.api.core.cql.{AsyncResultSet, BoundStatement, Row}
 import zio.quill.context.cassandra.{CassandraRowContext, CqlIdiom}
 import zio.quill.context.qzio.ZioContext
 import zio.quill.context.{Context, ExecutionInfo}
@@ -29,7 +29,7 @@ object Quill {
     override type Environment = Any
 
     override type StreamResult[T] = ZStream[Any, Throwable, T]
-    override type RunActionResult = Unit
+    override type RunActionResult = AsyncResultSet
     override type Result[T]       = ZIO[Any, Throwable, T]
 
     override type RunQueryResult[T]       = List[T]
@@ -65,7 +65,7 @@ object Quill {
     def executeAction(cql: String, prepare: Prepare = identityPrepare)(
       info: ExecutionInfo,
       dc: Runner
-    ): ZIO[Any, Throwable, Unit] =
+    ): ZIO[Any, Throwable, RunActionResult] =
       onSession(underlying.executeAction(cql, prepare)(info, dc))
 
     def executeBatchAction(groups: List[BatchGroup])(info: ExecutionInfo, dc: Runner): ZIO[Any, Throwable, Unit] =

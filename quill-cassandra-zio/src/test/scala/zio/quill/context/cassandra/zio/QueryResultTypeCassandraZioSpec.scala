@@ -1,5 +1,6 @@
 package zio.quill.context.cassandra.zio
 
+import com.datastax.oss.driver.api.core.cql.AsyncResultSet
 import zio.quill.context.cassandra.QueryResultTypeCassandraSpec
 
 class QueryResultTypeCassandraZioSpec extends ZioCassandraSpec with QueryResultTypeCassandraSpec {
@@ -21,6 +22,15 @@ class QueryResultTypeCassandraZioSpec extends ZioCassandraSpec with QueryResultT
 
   "stream" in {
     result(context.stream(selectAll)) mustEqual entries
+  }
+
+  "run non-batched action" in {
+    case class TestEntity(id: Int, s: String, i: Int, l: Long, o: Int)
+    val update = quote {
+      query[TestEntity].filter(_.id == lift(1)).update(_.i -> lift(1))
+    }
+    val actionResult: AsyncResultSet = result(context.run(update))
+    actionResult.wasApplied mustBe true
   }
 
   "querySingle" - {
