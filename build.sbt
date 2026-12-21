@@ -550,7 +550,7 @@ lazy val jdbcTestingLibraries = Seq(
   libraryDependencies ++= Seq(
     ("com.zaxxer"             % "HikariCP"                % "7.1.0").excludeAll(ExclusionRule("org.slf4j")),
     "com.mysql"               % "mysql-connector-j"       % "26.10.0"     % Test,
-    "com.h2database"          % "h2"                      % "2.5.252"     % Test,
+    "com.h2database"          % "h2"                      % "2.6.260"     % Test,
     "org.postgresql"          % "postgresql"              % "42.7.15"     % Test,
     "org.xerial"              % "sqlite-jdbc"             % "3.55.0.0"    % Test,
     "com.microsoft.sqlserver" % "mssql-jdbc"              % "7.4.1.jre11" % Test,
