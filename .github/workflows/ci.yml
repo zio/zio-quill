@@ -36,6 +36,8 @@ jobs:
       matrix:
         build:
         - scala3
+        - scala3db
+        - scala3bigdata
         - db
         - codegen
         - bigdata
