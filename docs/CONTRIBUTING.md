@@ -15,9 +15,10 @@ On Apple Silicon, `export COMPOSE_FILE=docker-compose-m1.yml` so that Docker Com
 
 ## Scala versions
 
-Every module is built for Scala 2.13, and `quill-engine` and `quill-util` also for Scala 3. The sbt project of a
-module is named after it for Scala 3 and carries the suffix `2_13` for Scala 2.13, for example `quill-engine` and
-`quill-engine2_13`. The aggregate projects `scala3`, `db`, `codegen` and `bigdata` group the modules the way the CI
+Every module is built for Scala 2.13, and most of them also for Scala 3 (`quill-caliban` only for Scala 3). The
+modules that exist for both have their version-specific sources in `scala-2` and `scala-3` directories. The sbt project
+of a module is named after it for Scala 3 and carries the suffix `2_13` for Scala 2.13, for example `quill-engine` and
+`quill-engine2_13`. The aggregate projects `scala3`, `db`, `sqltest` and `codegen` group the modules the way the CI
 jobs build them.
 
 ## Tests
