@@ -159,7 +159,19 @@ def scala213(modules: Seq[ProjectMatrix]): Seq[ProjectReference] = modules.map(_
 
 lazy val scala3BaseModules = Seq(`quill-engine`, `quill-util`, `quill-sql`, `quill-sql-test`)
 
-lazy val scala3DbModules = Seq(`quill-jdbc`, `quill-doobie`, `quill-zio`, `quill-jdbc-zio`, `quill-caliban`)
+lazy val scala3DbModules = Seq(
+  `quill-jdbc`,
+  `quill-jdbc-test-h2`,
+  `quill-jdbc-test-mysql`,
+  `quill-jdbc-test-oracle`,
+  `quill-jdbc-test-postgres`,
+  `quill-jdbc-test-sqlite`,
+  `quill-jdbc-test-sqlserver`,
+  `quill-doobie`,
+  `quill-zio`,
+  `quill-jdbc-zio`,
+  `quill-caliban`
+)
 
 lazy val scala3BigdataModules = Seq(`quill-cassandra`, `quill-cassandra-zio`)
 
@@ -327,10 +339,7 @@ lazy val `quill-jdbc` =
         `quill-test-kit`.jvm(scala213Version) % "test->test"
       )
     )
-    .scala3Row(
-      _.settings(Databases.testsNeed(Databases.postgresReady, Databases.mysqlReady, Databases.sqlServerReady, Databases.oracleReady, Databases.sqliteReady) *)
-        .dependsOn(`quill-sql`.jvm(scala3Version) % "test->test")
-    )
+    .scala3Row(_.dependsOn(`quill-sql`.jvm(scala3Version) % "test->test"))
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .dependsOn(`quill-sql` % "compile->compile")
@@ -338,79 +347,67 @@ lazy val `quill-jdbc` =
 
 lazy val `quill-jdbc-test-h2` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .scala2Row(_.dependsOn(`quill-test-kit`.jvm(scala213Version) % "test->test"))
+    .scala3Row()
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
-    .dependsOn(
-      `quill-jdbc`     % "compile->compile;test->test",
-      `quill-test-kit` % "test->test"
-    )
+    .dependsOn(`quill-jdbc` % "compile->compile;test->test")
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-test-mysql` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .scala2Row(_.dependsOn(`quill-test-kit`.jvm(scala213Version) % "test->test"))
+    .scala3Row()
     .settings(Databases.testsNeed(Databases.mysqlReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
-    .dependsOn(
-      `quill-jdbc`     % "compile->compile;test->test",
-      `quill-test-kit` % "test->test"
-    )
+    .dependsOn(`quill-jdbc` % "compile->compile;test->test")
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-test-oracle` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .scala2Row(_.dependsOn(`quill-test-kit`.jvm(scala213Version) % "test->test"))
+    .scala3Row()
     .settings(Databases.testsNeed(Databases.oracleReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
-    .dependsOn(
-      `quill-jdbc`     % "compile->compile;test->test",
-      `quill-test-kit` % "test->test"
-    )
+    .dependsOn(`quill-jdbc` % "compile->compile;test->test")
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-test-postgres` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .scala2Row(_.dependsOn(`quill-test-kit`.jvm(scala213Version) % "test->test"))
+    .scala3Row()
     .settings(Databases.testsNeed(Databases.postgresReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
-    .dependsOn(
-      `quill-jdbc`     % "compile->compile;test->test",
-      `quill-test-kit` % "test->test"
-    )
+    .dependsOn(`quill-jdbc` % "compile->compile;test->test")
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-test-sqlite` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .scala2Row(_.dependsOn(`quill-test-kit`.jvm(scala213Version) % "test->test"))
+    .scala3Row()
     .settings(Databases.testsNeed(Databases.sqliteReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
-    .dependsOn(
-      `quill-jdbc`     % "compile->compile;test->test",
-      `quill-test-kit` % "test->test"
-    )
+    .dependsOn(`quill-jdbc` % "compile->compile;test->test")
     .enablePlugins(MimaPlugin)
 
 lazy val `quill-jdbc-test-sqlserver` =
   projectMatrix
-    .jvmPlatform(scalaVersions = Seq(scala213Version))
+    .scala2Row(_.dependsOn(`quill-test-kit`.jvm(scala213Version) % "test->test"))
+    .scala3Row()
     .settings(Databases.testsNeed(Databases.sqlServerReady) *)
     .settings(commonSettings *)
     .settings(jdbcTestingSettings *)
     .settings(noPublishSettings *)
-    .dependsOn(
-      `quill-jdbc`     % "compile->compile;test->test",
-      `quill-test-kit` % "test->test"
-    )
+    .dependsOn(`quill-jdbc` % "compile->compile;test->test")
     .enablePlugins(MimaPlugin)
 
 ThisBuild / libraryDependencySchemes += "org.typelevel" %% "cats-effect" % "always"
@@ -713,7 +710,6 @@ lazy val basicSettings = excludeFilterSettings ++ Seq(
       case _ => Seq.empty
     }
   },
-  Global / concurrentRestrictions += Tags.limit(Tags.Test, 1),
   Test / testForkedParallel                        := false,
   scoverage.ScoverageKeys.coverageMinimumStmtTotal := 96,
   scoverage.ScoverageKeys.coverageFailOnMinimum    := false
