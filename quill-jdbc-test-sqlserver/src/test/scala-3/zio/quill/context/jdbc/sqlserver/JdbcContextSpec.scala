@@ -1,6 +1,6 @@
 package zio.quill.context.jdbc.sqlserver
 
-import zio.quill.{ Literal, Spec, SqlServerJdbcContext }
+import zio.quill.{ Literal, Spec }
 import zio.quill._
 
 class JdbcContextSpec extends Spec {
@@ -190,11 +190,5 @@ class JdbcContextSpec extends Spec {
       }
       Return(2, "foo", Some(222)) mustBe deleted
     }
-  }
-}
-
-class PendingUntilFixed extends Spec {
-  "remove this once sqlserver build established" in {
-    new SqlServerJdbcContext(Literal, "testPostgresDB").close()
   }
 }
