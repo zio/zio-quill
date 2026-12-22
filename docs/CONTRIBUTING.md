@@ -13,10 +13,12 @@ and the database clients `psql`, `mysql` and `sqlite3`.
 When you run the tests of a module, sbt starts the containers of the databases it needs and loads the test schemas.
 On Apple Silicon, `export COMPOSE_FILE=docker-compose-m1.yml` so that Docker Compose uses the ARM images.
 
-## Building Scala.js targets
+## Scala versions
 
-The Scala.js targets are disabled by default, use `sbt "project quill-with-js"` to enable them.
-The CI build also sets this `project quill-with-js` to force the Scala.js compilation.
+Every module is built for Scala 2.13, and `quill-engine` and `quill-util` also for Scala 3. The sbt project of a
+module is named after it for Scala 3 and carries the suffix `2_13` for Scala 2.13, for example `quill-engine` and
+`quill-engine2_13`. The aggregate projects `scala3`, `db`, `codegen` and `bigdata` group the modules the way the CI
+jobs build them.
 
 ## Tests
 
@@ -29,12 +31,12 @@ sbt test
 
 Run all tests in specific sub-project:
 ```bash
-sbt quill-jdbc-zio/test
+sbt quill-jdbc-zio2_13/test
 ```
 
 Run specific test in specific sub-project:
 ```bash
-sbt "quill-sql-test/testOnly zio.quill.context.sql.SqlQuerySpec"
+sbt "quill-sql-test2_13/testOnly zio.quill.context.sql.SqlQuerySpec"
 ```
 
 ## Pull Request
