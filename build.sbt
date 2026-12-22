@@ -61,7 +61,7 @@ lazy val ciSettings: Seq[Setting[?]] = Seq(
         name = "Build ${{ matrix.build }}",
         strategy = Some(
           Strategy(
-            matrix = Map("build" -> List("scala3", "scala3db", "scala3bigdata", "db", "codegen", "bigdata")),
+            matrix = Map("build" -> List("scala3", "db", "sqltest", "codegen")),
             failFast = false
           )
         ),
@@ -125,9 +125,16 @@ lazy val ciSettings: Seq[Setting[?]] = Seq(
 val CodegenTag = Tags.Tag("CodegenTag")
 (Global / concurrentRestrictions) += Tags.exclusive(CodegenTag)
 
-lazy val baseModules = Seq(`quill-engine`, `quill-core`, `quill-sql`, `quill-sql-test`, `quill-zio`, `quill-util`)
+// The CI jobs are cut along what they have to compile: every job compiles all the modules its tests depend on, so
+// modules that share expensive dependencies (the Scala 3 `quill-sql`, the Scala 2 `quill-sql-test`) go into one job.
 
+// Scala 2.13 modules whose tests don't need the `quill-sql-test` test classes
 lazy val dbModules = Seq(
+  `quill-engine`,
+  `quill-core`,
+  `quill-sql`,
+  `quill-zio`,
+  `quill-util`,
   `quill-jdbc`,
   `quill-jdbc-test-h2`,
   `quill-jdbc-test-mysql`,
@@ -135,13 +142,21 @@ lazy val dbModules = Seq(
   `quill-jdbc-test-postgres`,
   `quill-jdbc-test-sqlite`,
   `quill-jdbc-test-sqlserver`,
-  `quill-doobie`,
   `quill-jdbc-zio`
 )
 
-lazy val codegenModules = Seq(`quill-codegen`, `quill-codegen-jdbc`)
+// Scala 2.13 modules around `quill-sql-test`, plus the big data modules
+lazy val sqltestModules = Seq(
+  `quill-sql-test`,
+  `quill-doobie`,
+  `quill-spark`,
+  `quill-cassandra`,
+  `quill-cassandra-zio`,
+  `quill-cassandra-pekko`,
+  `quill-orientdb`
+)
 
-lazy val bigdataModules = Seq(`quill-cassandra`, `quill-cassandra-zio`, `quill-cassandra-pekko`, `quill-orientdb`, `quill-spark`)
+lazy val codegenModules = Seq(`quill-codegen`, `quill-codegen-jdbc`)
 
 lazy val aggregateSettings = Seq(
   publishArtifact      := false,
@@ -157,9 +172,11 @@ def aggregateProject(id: String, modules: Seq[ProjectReference]): Project =
 
 def scala213(modules: Seq[ProjectMatrix]): Seq[ProjectReference] = modules.map(_.jvm(scala213Version))
 
-lazy val scala3BaseModules = Seq(`quill-engine`, `quill-util`, `quill-sql`, `quill-sql-test`)
-
-lazy val scala3DbModules = Seq(
+lazy val scala3Modules = Seq(
+  `quill-engine`,
+  `quill-util`,
+  `quill-sql`,
+  `quill-sql-test`,
   `quill-jdbc`,
   `quill-jdbc-test-h2`,
   `quill-jdbc-test-mysql`,
@@ -170,24 +187,22 @@ lazy val scala3DbModules = Seq(
   `quill-doobie`,
   `quill-zio`,
   `quill-jdbc-zio`,
-  `quill-caliban`
+  `quill-caliban`,
+  `quill-cassandra`,
+  `quill-cassandra-zio`
 )
-
-lazy val scala3BigdataModules = Seq(`quill-cassandra`, `quill-cassandra-zio`)
 
 def scala3Rows(modules: Seq[ProjectMatrix]): Seq[ProjectReference] = modules.map(_.jvm(scala3Version))
 
-lazy val scala3        = aggregateProject("scala3", scala3Rows(scala3BaseModules))
-lazy val scala3db      = aggregateProject("scala3db", scala3Rows(scala3DbModules))
-lazy val scala3bigdata = aggregateProject("scala3bigdata", scala3Rows(scala3BigdataModules))
-lazy val db            = aggregateProject("db", scala213(baseModules ++ dbModules))
-lazy val codegen       = aggregateProject("codegen", scala213(codegenModules))
-lazy val bigdata       = aggregateProject("bigdata", scala213(bigdataModules))
+lazy val scala3  = aggregateProject("scala3", scala3Rows(scala3Modules))
+lazy val db      = aggregateProject("db", scala213(dbModules))
+lazy val sqltest = aggregateProject("sqltest", scala213(sqltestModules))
+lazy val codegen = aggregateProject("codegen", scala213(codegenModules))
 
 lazy val `quill` =
   (project in file("."))
     .settings(aggregateSettings *)
-    .aggregate(scala3, scala3db, scala3bigdata, db, codegen, bigdata)
+    .aggregate(scala3, db, sqltest, codegen)
 
 lazy val `quill-util` =
   projectMatrix

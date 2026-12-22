@@ -36,11 +36,9 @@ jobs:
       matrix:
         build:
         - scala3
-        - scala3db
-        - scala3bigdata
         - db
+        - sqltest
         - codegen
-        - bigdata
     steps:
     - name: Git Checkout
       uses: actions/checkout@v7.0.1
