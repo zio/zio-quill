@@ -612,7 +612,7 @@ lazy val jdbcTestingLibraries = Seq(
     "com.oracle.ojdbc"        % "ojdbc8"            % "19.3.0.0"    % Test
   ),
   libraryDependencies ++= {
-    if (scalaBinaryVersion.value == "2.13") Seq("org.mockito" %% "mockito-scala-scalatest" % "2.2.4" % Test)
+    if (scalaBinaryVersion.value == "2.13") Seq("org.mockito" %% "mockito-scala-scalatest" % "2.2.5" % Test)
     else Seq.empty
   }
 )
