@@ -52,6 +52,7 @@ import zio.quill.idiom.Token
 import zio.quill.util.Interpolator
 import zio.quill.util.Messages.TraceType
 import zio.quill.util.Format
+import zio.quill.context.sql.RawQueryColumns
 
 object ContextOperation {
   case class SingleArgument[I, T, A <: QAC[I, _] with Action[I], D <: Idiom, N <: NamingStrategy, PrepareRow, ResultRow, Session, Ctx <: Context[_, _], Res](
@@ -67,15 +68,23 @@ object ContextOperation {
       executionInfo: ExecutionInfo,
       fetchSize: Option[Int]
   )
-  case class Single[I, T, A <: QAC[I, _] with Action[I], D <: Idiom, N <: NamingStrategy, PrepareRow, ResultRow, Session, Ctx <: Context[_, _], Res](val idiom: D, val naming: N)(
+  case class Single[I, T, A <: QAC[I, _] with Action[I], D <: Idiom, N <: NamingStrategy, PrepareRow, ResultRow, Session, Ctx <: Context[_, _], Res](
+      val idiom: D,
+      val naming: N,
+      val columnLookup: Option[(ResultRow, List[String]) => Array[Int]] = None
+  )(
       val execute: (ContextOperation.SingleArgument[I, T, A, D, N, PrepareRow, ResultRow, Session, Ctx, Res]) => Res
   )
   case class Batch[I, T, A <: QAC[I, _] with Action[I], D <: Idiom, N <: NamingStrategy, PrepareRow, ResultRow, Session, Ctx <: Context[_, _], Res](val idiom: D, val naming: N)(
       val execute: (ContextOperation.BatchArgument[I, T, A, D, N, PrepareRow, ResultRow, Session, Ctx, Res]) => Res
   )
-  case class Factory[D <: Idiom, N <: NamingStrategy, PrepareRow, ResultRow, Session, Ctx <: Context[_, _]](val idiom: D, val naming: N) {
+  case class Factory[D <: Idiom, N <: NamingStrategy, PrepareRow, ResultRow, Session, Ctx <: Context[_, _]](
+      val idiom: D,
+      val naming: N,
+      val columnLookup: Option[(ResultRow, List[String]) => Array[Int]] = None
+  ) {
     def op[I, T, Res] =
-      ContextOperation.Single[I, T, Nothing, D, N, PrepareRow, ResultRow, Session, Ctx, Res](idiom, naming)
+      ContextOperation.Single[I, T, Nothing, D, N, PrepareRow, ResultRow, Session, Ctx, Res](idiom, naming, columnLookup)
     def batch[I, T, A <: QAC[I, T] with Action[I], Res] =
       ContextOperation.Batch[I, T, A, D, N, PrepareRow, ResultRow, Session, Ctx, Res](idiom, naming)
   }
@@ -83,6 +92,18 @@ object ContextOperation {
 
 /** Enums and helper methods for QueryExecution and QueryExecutionBatch */
 object Execution {
+
+  def rawQueryExtractor[Row, Session, T](
+      positional: Extraction[Row, Session, T],
+      fromColumns: Option[Array[Int] => ((Row, Session) => T)],
+      columnLookup: Option[(Row, List[String]) => Array[Int]],
+      columns: => Option[List[String]]
+  ): Extraction[Row, Session, T] =
+    (for {
+      lookup <- columnLookup
+      decode <- fromColumns
+      names  <- columns
+    } yield Extraction.Simple(RawQueryExtractor(names, lookup, decode))).getOrElse(positional)
 
   enum ExtractBehavior {
     case Extract
@@ -136,6 +157,22 @@ object Execution {
   def makeDecoder[ResultRow: Type, Session: Type, RawT: Type](using Quotes)() = summonDecoderOrThrow[ResultRow, Session, RawT]()
 
   class MakeExtractor[ResultRow: Type, Session: Type, T: Type, RawT: Type] {
+    def fromColumns(converter: Expr[RawT => T])(using Quotes): Option[Expr[Array[Int] => ((ResultRow, Session) => T)]] = {
+      import quotes.reflect.*
+      val rawType = TypeRepr.of[RawT]
+      // Specific decoders and existing column resolvers control their own column selection.
+      if (
+        rawType <:< TypeRepr.of[Product] && !(rawType <:< TypeRepr.of[Tuple]) &&
+        Expr.summon[GenericDecoder[ResultRow, Session, RawT, DecodingType.Specific]].isEmpty &&
+        Expr.summon[GenericColumnResolver[ResultRow]].isEmpty &&
+        Expr.summon[scala.deriving.Mirror.ProductOf[RawT]].nonEmpty
+      ) Some('{
+        (indexes: Array[Int]) => (row: ResultRow, session: Session) =>
+          $converter(${ GenericDecoder.decode[RawT, ResultRow, Session](0, Expr(0), 'row, 'session, columnIndexes = Some('indexes)).decodedExpr.asExprOf[RawT] })
+      })
+      else None
+    }
+
     def makeExtractorFrom(contramap: Expr[RawT => T])(using Quotes) = {
       val decoder = makeDecoder[ResultRow, Session, RawT]()
       '{ (r: ResultRow, s: Session) => $contramap.apply(${ decoder }.apply(0, r, s)) }
@@ -260,9 +297,9 @@ object QueryExecution {
               report.throwError(msg)
             // Otherwise the regular pipeline
             case scala.util.Success(Some(staticState)) =>
-              executeStatic[T](staticState, identityConverter, ExtractBehavior.Extract, topLevelQuat) // Yes we can, do it!
+              executeStatic[T](staticState, identityConverter, ExtractBehavior.Extract, topLevelQuat, allowNamed = true)
             case scala.util.Success(None) =>
-              executeDynamic(quoted, identityConverter, ExtractBehavior.Extract, queryElaborationBehavior, topLevelQuat) // No we can't. Do dynamic
+              executeDynamic(quoted, identityConverter, ExtractBehavior.Extract, queryElaborationBehavior, topLevelQuat, allowNamed = true)
           }
       }
     }
@@ -287,6 +324,7 @@ object QueryExecution {
 
     /** Run a query with a given QueryMeta given by the output type RawT and the conversion RawT back to OutputT */
     def runWithQueryMeta[RawT: Type](quoted: Expr[Quoted[QAC[_, _]]]): Expr[Res] = {
+      // The QueryMeta controls the projection and keeps its existing decoding order.
       val topLevelQuat = QuatMaking.ofType[RawT]
       val (queryRawT, converter, staticStateOpt) = QueryMetaExtractor.applyImpl[T, RawT, D, N](quoted.asExprOf[Quoted[Query[T]]], topLevelQuat)
       staticStateOpt match {
@@ -329,14 +367,26 @@ object QueryExecution {
      * Execute static query via ctx.executeQuery method given we have the ability to do so
      * i.e. have a staticState
      */
-    def executeStatic[RawT: Type](state: StaticState, converter: Expr[RawT => T], extract: ExtractBehavior, topLevelQuat: Quat): Expr[Res] = {
+    def executeStatic[RawT: Type](state: StaticState, converter: Expr[RawT => T], extract: ExtractBehavior, topLevelQuat: Quat, allowNamed: Boolean = false): Expr[Res] = {
       val lifts = resolveLazyLiftsStatic(state.lifts)
       trace"Original Lifts (including lazy): ${state.lifts.map(_.show)} resoved to: ${lifts.map(_.show)}".andLog()
 
       // Create the row-preparer to prepare the SQL Query object (e.g. PreparedStatement)
       // and the extractor to read out the results (e.g. ResultSet)
       val prepare = '{ (row: PrepareRow, session: Session) => LiftsExtractor.apply[PrepareRow, Session](${ Expr.ofList(lifts) }, row, session) }
-      val extractor = MakeExtractor[ResultRow, Session, T, RawT].static(state, converter, extract)
+      val makeExtractor = MakeExtractor[ResultRow, Session, T, RawT]
+      val positional = makeExtractor.static(state, converter, extract)
+      val extractor =
+        (for {
+          infix <- if (allowNamed) RawQueryColumns.topLevelInfix(state.normalizedAst) else None
+          named <- makeExtractor.fromColumns(converter)
+        } yield {
+          val rawAst = Lifter(infix)
+          '{
+            val ctx = $contextOperation
+            Execution.rawQueryExtractor($positional, Some($named), ctx.columnLookup, ctx.idiom.rawQueryColumns($rawAst)(using ctx.naming))
+          }
+        }).getOrElse(positional)
 
       val emptyContainsTokenExpr: Expr[Token => Token] = '{ $contextOperation.idiom.emptySetContainsToken(_) }
       val liftingPlaceholderExpr: Expr[Int => String] = '{ $contextOperation.idiom.liftingPlaceholder }
@@ -354,7 +404,7 @@ object QueryExecution {
      * need to use ElaborateStructure or not. This is decided in the StaticTranslationMacro for static queries using a
      * different method. I.e. since StaticTranslationMacro knows the AST node it infers Action/Query from that).
      */
-    def executeDynamic[RawT: Type](quote: Expr[Quoted[QAC[?, ?]]], converter: Expr[RawT => T], extract: ExtractBehavior, elaborationBehavior: ElaborationBehavior, topLevelQuat: Quat) = {
+    def executeDynamic[RawT: Type](quote: Expr[Quoted[QAC[?, ?]]], converter: Expr[RawT => T], extract: ExtractBehavior, elaborationBehavior: ElaborationBehavior, topLevelQuat: Quat, allowNamed: Boolean = false) = {
       // Grab the ast from the quote and make that into an expression that we will pass into the dynamic evaluator
       // Expand the outermost quote using the macro and put it back into the quote
       // Is the expansion on T or RawT, need to investigate
@@ -367,7 +417,12 @@ object QueryExecution {
       // re-run all the terms in `ast` which in the dynamic-api case could re-generate UIDs which does cause consistencies
       // because the UIDs would be replaced in the AST and overridden to values that are not the same as the EagerPlanters.
       val elaboratedAstQuote = '{ $quote.asInstanceOf[zio.quill.Quoted[zio.quill.QAC[I, RawT]]] }
-      val extractor: Expr[zio.quill.context.Extraction[ResultRow, Session, T]] = MakeExtractor[ResultRow, Session, T, RawT].dynamic(converter, extract)
+      val makeExtractor = MakeExtractor[ResultRow, Session, T, RawT]
+      val extractor = makeExtractor.dynamic(converter, extract)
+      val named = (if (allowNamed) makeExtractor.fromColumns(converter) else None) match {
+        case Some(decode) => '{ Some($decode) }
+        case None         => '{ None }
+      }
 
       // TODO What about when an extractor is not neededX
       val spliceAsts = TypeRepr.of[Ctx] <:< TypeRepr.of[AstSplicing]
@@ -382,7 +437,8 @@ object QueryExecution {
           $fetchSize,
           ${ Expr(elaborationBehavior) },
           ${ Lifter.NotSerializing.quat(topLevelQuat) },
-          ${ TranspileConfigLiftable(transpileConfig) }
+          ${ TranspileConfigLiftable(transpileConfig) },
+          $named
         )
       }
     } // end executeDynamic
@@ -702,7 +758,8 @@ object RunDynamicExecution {
       fetchSize: Option[Int],
       elaborationBehavior: ElaborationBehavior,
       topLevelQuat: Quat,
-      transpileConfig: TranspileConfig
+      transpileConfig: TranspileConfig,
+      fromColumns: Option[Array[Int] => ((ResultRow, Session) => T)] = None
   ): Res = {
     // println("===== Passed Ast: " + zio.quill.util.Messages.qprint(quoted.ast))
     val (stmt, outputAst, sortedLifts, extractor, sortedSecondaryLifts) =
@@ -718,7 +775,8 @@ object RunDynamicExecution {
 
     // Exclute the SQL Statement
     val executionAst = if (spliceAst) outputAst else zio.quill.ast.NullValue
-    ctx.execute(ContextOperation.SingleArgument(queryString, prepare, extractor, ExecutionInfo(ExecutionType.Dynamic, executionAst, topLevelQuat), fetchSize))
+    val resultExtractor = Execution.rawQueryExtractor(extractor, fromColumns, ctx.columnLookup, ctx.idiom.rawQueryColumns(outputAst)(using ctx.naming))
+    ctx.execute(ContextOperation.SingleArgument(queryString, prepare, resultExtractor, ExecutionInfo(ExecutionType.Dynamic, executionAst, topLevelQuat), fetchSize))
   }
 
 } // end RunDynamicExecution

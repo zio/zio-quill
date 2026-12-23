@@ -62,6 +62,19 @@ trait Context[+Idiom <: zio.quill.idiom.Idiom, +Naming <: NamingStrategy]
         other.head
     }
 
+  /**
+   * The extractor for a query's results. Results of a raw query, whose column
+   * order Quill doesn't control, are decoded by column name if both the context
+   * and the `QueryMeta` support it, and by position otherwise.
+   */
+  def queryExtractor[T](meta: QueryMeta[T], rawQueryColumns: => Option[List[String]]): Extractor[T] =
+    (for {
+      lookup <- rawQueryColumnLookup
+      decode <- meta.extractFromColumns
+      names  <- rawQueryColumns
+    } yield RawQueryExtractor[ResultRow, Session, T](names, lookup, decode))
+      .getOrElse(meta.extract)
+
   private def abbrevList[T](list: List[T]) =
     if (list.length > 10)
       list.take(10).mkString("List(", ",", "...)")

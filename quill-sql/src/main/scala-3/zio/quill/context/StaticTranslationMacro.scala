@@ -57,7 +57,7 @@ object StaticTranslationMacro {
       idiom: Idiom,
       naming: NamingStrategy,
       foreachIdent: Option[Ident] // identifier of a batch query, if this is a batch query
-  )(using Quotes): Option[(Unparticular.Query, List[External], Option[ReturnAction], Ast)] = {
+  )(using Quotes): Option[(Unparticular.Query, List[External], Option[ReturnAction], Ast, Ast)] = {
     import zio.quill.ast.{CollectAst, QuotationTag}
 
     def noRuntimeQuotations(ast: Ast) =
@@ -72,7 +72,7 @@ object StaticTranslationMacro {
 
     if (noRuntimeQuotations(unliftedAst)) {
       val expandedAst = ElaborateTrivial(wrap)(unliftedAst)
-      val (ast, stmt, _) = idiom.translate(expandedAst, topLevelQuat, ExecutionType.Static, idiomContext)(using naming)
+      val (normalizedAst, stmt, _) = idiom.translate(expandedAst, topLevelQuat, ExecutionType.Static, idiomContext)(using naming)
 
       val liftColumns =
         (ast: Ast, stmt: Statement) => Unparticular.translateNaive(stmt, idiom.liftingPlaceholder)
@@ -90,7 +90,7 @@ object StaticTranslationMacro {
         }
 
       val (unparticularQuery, externals) = Unparticular.Query.fromStatement(stmt, idiom.liftingPlaceholder)
-      Some((unparticularQuery, externals, returningAction, unliftedAst))
+      Some((unparticularQuery, externals, returningAction, unliftedAst, normalizedAst))
     } else {
       None
     }
@@ -275,7 +275,7 @@ object StaticTranslationMacro {
             s"Could not uproot (i.e. compile-time extract) the quote: `${Format.Expr(quoted)}`. Make sure it is an `inline def`. If it already is, this may be a quill error."
           )
 
-        (query, externals, returnAction, ast) <-
+        (query, externals, returnAction, ast, normalizedAst) <-
           processAst(quotedExpr.ast, topLevelQuat, wrap, idiom, naming, foreachIdent).errPrint(s"Could not process the AST:\n${Format.Expr(quotedExpr.ast)}")
 
         (primaryLifts, secondaryLifts) <-
@@ -293,7 +293,7 @@ object StaticTranslationMacro {
           queryPrint(PrintType.Query(query.basicQuery, timeTaken), Some(idiom))
         }
 
-        StaticState(query, primaryLifts, returnAction, idiom, secondaryLifts)(ast)
+        StaticState(query, primaryLifts, returnAction, idiom, secondaryLifts)(ast, normalizedAst)
       }
 
     if (tryStatic.isEmpty && zio.quill.util.Messages.debugEnabled) {

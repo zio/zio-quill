@@ -142,7 +142,7 @@ trait Context[+Dialect <: Idiom, +Naming <: NamingStrategy]
       runQuery(quoted, OuterSelectWrap.Default)
 
     // Must be lazy since idiom/naming are null (in some contexts) initially due to initialization order
-    private lazy val make = ContextOperation.Factory[Dialect, Naming, PrepareRow, ResultRow, Session, self.type](self.idiom, self.naming)
+    private lazy val make = ContextOperation.Factory[Dialect, Naming, PrepareRow, ResultRow, Session, self.type](self.idiom, self.naming, rawQueryColumnLookup)
 
     inline def runQuery[T](inline quoted: Quoted[Query[T]], inline wrap: OuterSelectWrap): Result[RunQueryResult[T]] = {
       val ca = make.op[Nothing, T, Result[RunQueryResult[T]]] { arg =>

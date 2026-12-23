@@ -17,4 +17,10 @@ trait RowContext {
   type Prepare      = (PrepareRow, Session) => (List[Any], PrepareRow)
   type Extractor[T] = (ResultRow, Session) => T
   type Session
+
+  /**
+   * Resolves zero-based decoder indexes if the context supports named raw-query
+   * decoding.
+   */
+  protected def rawQueryColumnLookup: Option[(ResultRow, List[String]) => Array[Int]] = None
 }
