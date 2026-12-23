@@ -94,7 +94,8 @@ object GenericDecoder {
       baseIndex: Expr[Int],
       resultRow: Expr[ResultRow],
       session: Expr[Session],
-      decoderCache: mutable.Map[String, Option[Expr[_]]] = mutable.Map.empty
+      decoderCache: mutable.Map[String, Option[Expr[_]]] = mutable.Map.empty,
+      columnIndexes: Option[Expr[Array[Int]]] = None
   )(fieldsTup: Type[Fields], typesTup: Type[Types], accum: List[FlattenData] = List())(using Quotes): List[FlattenData] = {
     import quotes.reflect.{Term => QTerm, _}
 
@@ -103,27 +104,27 @@ object GenericDecoder {
       case ('[field *: fields], '[tpe *: types]) if Type.of[tpe].isKnownLeaf =>
         val fieldValue = Type.of[field].constValue
         val possiblyShiftedIndex = tryResolveIndex[ResultRow]('{ $baseIndex + ${ Expr(index) } }, resultRow, fieldValue)
-        val result = decode[tpe, ResultRow, Session](index, baseIndex, resultRow, session, possiblyShiftedIndex, decoderCache)
+        val result = decode[tpe, ResultRow, Session](index, baseIndex, resultRow, session, possiblyShiftedIndex, decoderCache, columnIndexes)
         val nextIndex = index + 1
-        flatten[ResultRow, Session, fields, types](nextIndex, baseIndex, resultRow, session, decoderCache)(Type.of[fields], Type.of[types], result +: accum)
+        flatten[ResultRow, Session, fields, types](nextIndex, baseIndex, resultRow, session, decoderCache, columnIndexes)(Type.of[fields], Type.of[types], result +: accum)
 
       // Check if the field has a specific user-defined encoder for it e.g. Person(name: String) (i.e. since there is a String encoder)
       // or if it is an embedded entity e.g. Person(name: Name, age: Int) where Name is `case class Name(first: String, last: String)`.
       case ('[field *: fields], '[tpe *: types]) if Summon.decoder[ResultRow, Session, tpe]('{ $baseIndex + ${ Expr(index) } }, resultRow, session, decoderCache).isEmpty =>
         // Get the field class as an actual string, on the mirror itself it's stored as a type
         val fieldValue = Type.of[field].constValue
-        val result = decode[tpe, ResultRow, Session](index, baseIndex, resultRow, session, None, decoderCache)
+        val result = decode[tpe, ResultRow, Session](index, baseIndex, resultRow, session, None, decoderCache, columnIndexes)
         // Say we are on Person(id(c1): Int, name: Name(first(c2): String, last(c3): String), age(c4): Int)
         // if we are on the at the last `age` field the last recursion of the `name` field should have bumped our index 3
         val nextIndex = result.index + 1
-        flatten[ResultRow, Session, fields, types](nextIndex, baseIndex, resultRow, session, decoderCache)(Type.of[fields], Type.of[types], result +: accum)
+        flatten[ResultRow, Session, fields, types](nextIndex, baseIndex, resultRow, session, decoderCache, columnIndexes)(Type.of[fields], Type.of[types], result +: accum)
 
       case ('[field *: fields], '[tpe *: types]) =>
         val fieldValue = Type.of[field].constValue
         val possiblyShiftedIndex = tryResolveIndex[ResultRow]('{ $baseIndex + ${ Expr(index) } }, resultRow, fieldValue)
-        val result = decode[tpe, ResultRow, Session](index, baseIndex, resultRow, session, possiblyShiftedIndex, decoderCache)
+        val result = decode[tpe, ResultRow, Session](index, baseIndex, resultRow, session, possiblyShiftedIndex, decoderCache, columnIndexes)
         val nextIndex = index + 1
-        flatten[ResultRow, Session, fields, types](nextIndex, baseIndex, resultRow, session, decoderCache)(Type.of[fields], Type.of[types], result +: accum)
+        flatten[ResultRow, Session, fields, types](nextIndex, baseIndex, resultRow, session, decoderCache, columnIndexes)(Type.of[fields], Type.of[types], result +: accum)
 
       case (_, '[EmptyTuple]) => accum
 
@@ -138,45 +139,54 @@ object GenericDecoder {
       baseIndex: Expr[Int],
       resultRow: Expr[ResultRow],
       session: Expr[Session],
-      decoderCache: mutable.Map[String, Option[Expr[_]]] = mutable.Map.empty
+      decoderCache: mutable.Map[String, Option[Expr[_]]] = mutable.Map.empty,
+      columnIndexes: Option[Expr[Array[Int]]] = None
   )(accum: List[FlattenData] = List())(using Quotes): List[FlattenData] = {
     import quotes.reflect.{Term => QTerm, _}
 
     Type.of[Types] match {
       // Fast-path: known leaf types are guaranteed to have decoders — skip expensive Expr.summon guard
       case '[tpe *: types] if Type.of[tpe].isKnownLeaf =>
-        val result = decode[tpe, ResultRow, Session](index, baseIndex, resultRow, session, None, decoderCache)
+        val result = decode[tpe, ResultRow, Session](index, baseIndex, resultRow, session, None, decoderCache, columnIndexes)
         val nextIndex = index + 1
-        values[ResultRow, Session, types](nextIndex, baseIndex, resultRow, session, decoderCache)(result +: accum)
+        values[ResultRow, Session, types](nextIndex, baseIndex, resultRow, session, decoderCache, columnIndexes)(result +: accum)
       case '[tpe *: types] if Summon.decoder[ResultRow, Session, tpe]('{ $baseIndex + ${ Expr(index) } }, resultRow, session, decoderCache).isEmpty =>
-        val result = decode[tpe, ResultRow, Session](index, baseIndex, resultRow, session, None, decoderCache)
+        val result = decode[tpe, ResultRow, Session](index, baseIndex, resultRow, session, None, decoderCache, columnIndexes)
         val nextIndex = result.index + 1
-        values[ResultRow, Session, types](nextIndex, baseIndex, resultRow, session, decoderCache)(result +: accum)
+        values[ResultRow, Session, types](nextIndex, baseIndex, resultRow, session, decoderCache, columnIndexes)(result +: accum)
       case  '[tpe *: types] =>
-        val result = decode[tpe, ResultRow, Session](index, baseIndex, resultRow, session, None, decoderCache)
+        val result = decode[tpe, ResultRow, Session](index, baseIndex, resultRow, session, None, decoderCache, columnIndexes)
         val nextIndex = index + 1
-        values[ResultRow, Session, types](nextIndex, baseIndex, resultRow, session, decoderCache)(result +: accum)
+        values[ResultRow, Session, types](nextIndex, baseIndex, resultRow, session, decoderCache, columnIndexes)(result +: accum)
       case '[EmptyTuple] => accum
 
       case typesTup => report.throwError("Cannot Derive Product during Values extraction:\n" + typesTup)
     }
   } // end values
 
-  def decodeOptional[T: Type, ResultRow: Type, Session: Type](index: Int, baseIndex: Expr[Int], resultRow: Expr[ResultRow], session: Expr[Session], decoderCache: mutable.Map[String, Option[Expr[_]]] = mutable.Map.empty)(using Quotes): FlattenData = {
+  def decodeOptional[T: Type, ResultRow: Type, Session: Type](
+      index: Int,
+      baseIndex: Expr[Int],
+      resultRow: Expr[ResultRow],
+      session: Expr[Session],
+      decoderCache: mutable.Map[String, Option[Expr[_]]] = mutable.Map.empty,
+      columnIndexes: Option[Expr[Array[Int]]] = None
+  )(using Quotes): FlattenData = {
     import quotes.reflect._
     // Use the cache to check if a specific decoder exists for this type
     Summon.decoder[ResultRow, Session, T]('{ $baseIndex + ${ Expr(index) } }, resultRow, session, decoderCache) match {
 
       // In the case that this is a leaf node
       case Some(_) =>
-        val decoder = Summon.decoderOrFail[ResultRow, Session, Option[T]]('{ $baseIndex + ${ Expr(index) } }, resultRow, session, decoderCache)
-        val nullChecker = Summon.nullChecker[ResultRow, Session]('{ $baseIndex + ${ Expr(index) } }, resultRow, decoderCache)
+        val decoderIndex = columnIndexes.fold('{ $baseIndex + ${ Expr(index) } })(indexes => '{ $indexes(${ Expr(index) }) })
+        val decoder = Summon.decoderOrFail[ResultRow, Session, Option[T]](decoderIndex, resultRow, session, decoderCache)
+        val nullChecker = Summon.nullChecker[ResultRow, Session](decoderIndex, resultRow, decoderCache)
         FlattenData(Type.of[Option[T]], decoder, '{ !${ nullChecker } }, index)
 
       // This is the cases where we have a optional-product element. It could either be a top level
       // element e.g. Option[Row] or a nested element i.e. the Option[Name] in Person(name: Option[Name], age: Int)
       case None =>
-        val FlattenData(_, construct, nullCheck, lastIndex) = decode[T, ResultRow, Session](index, baseIndex, resultRow, session, None, decoderCache)
+        val FlattenData(_, construct, nullCheck, lastIndex) = decode[T, ResultRow, Session](index, baseIndex, resultRow, session, None, decoderCache, columnIndexes)
         val constructOrNone = '{ if (${ nullCheck }) Some[T](${ construct.asExprOf[T] }) else None }
         FlattenData(Type.of[Option[T]], constructOrNone, nullCheck, lastIndex)
     }
@@ -237,7 +247,15 @@ object GenericDecoder {
     isOption[T] || (TypeRepr.of[T] <:< TypeRepr.of[Seq[_]])
   }
 
-  def decode[T: Type, ResultRow: Type, Session: Type](index: Int, baseIndex: Expr[Int], resultRow: Expr[ResultRow], session: Expr[Session], overriddenIndex: Option[Expr[Int]] = None, decoderCache: mutable.Map[String, Option[Expr[_]]] = mutable.Map.empty)(using Quotes): FlattenData = {
+  def decode[T: Type, ResultRow: Type, Session: Type](
+      index: Int,
+      baseIndex: Expr[Int],
+      resultRow: Expr[ResultRow],
+      session: Expr[Session],
+      overriddenIndex: Option[Expr[Int]] = None,
+      decoderCache: mutable.Map[String, Option[Expr[_]]] = mutable.Map.empty,
+      columnIndexes: Option[Expr[Array[Int]]] = None
+  )(using Quotes): FlattenData = {
     import quotes.reflect._
     // index of a possible decoder element if we need one
     lazy val elementIndex = '{ $baseIndex + ${ Expr(index) } }
@@ -245,13 +263,13 @@ object GenericDecoder {
     if (isOption[T]) {
       Type.of[T] match {
         case '[Option[tpe]] =>
-          decodeOptional[tpe, ResultRow, Session](index, baseIndex, resultRow, session, decoderCache)
+          decodeOptional[tpe, ResultRow, Session](index, baseIndex, resultRow, session, decoderCache, columnIndexes)
       }
     } else if (isTuple[T]) {
       if (TypeRepr.of[T] <:< TypeRepr.of[EmptyTuple]) {
         FlattenData(Type.of[T], '{ EmptyTuple }, '{ false }, index)
       } else {
-        val flattenData = values[ResultRow, Session, T](index, baseIndex, resultRow, session, decoderCache)().reverse
+        val flattenData = values[ResultRow, Session, T](index, baseIndex, resultRow, session, decoderCache, columnIndexes)().reverse
         val elementTerms = flattenData.map(_.decodedExpr) // expressions that represent values for tuple elements
         val constructed = '{ scala.runtime.Tuples.fromArray(${ Varargs(elementTerms) }.toArray[Any](using Predef.summon[ClassTag[Any]]).asInstanceOf[Array[Object]]).asInstanceOf[T] }
         val nullChecks = flattenData.map(_._3).reduce((a, b) => '{ $a || $b })
@@ -259,7 +277,7 @@ object GenericDecoder {
       }
     } else {
       // specifically if there is a decoder found, allow optional override of the index via a resolver
-      val decoderIndex = overriddenIndex.getOrElse(elementIndex)
+      val decoderIndex = columnIndexes.fold(overriddenIndex.getOrElse(elementIndex))(indexes => '{ $indexes(${ Expr(index) }) })
       Summon.decoder[ResultRow, Session, T](decoderIndex, resultRow, session, decoderCache) match {
         case Some(decoder) =>
           val nullChecker = Summon.nullChecker[ResultRow, Session](decoderIndex, resultRow, decoderCache)
@@ -276,7 +294,7 @@ object GenericDecoder {
                   DecodeSum[T, ResultRow, Session, elementTypes](index, baseIndex, resultRow, session)
 
                 case '{ $m: Mirror.ProductOf[T] { type MirroredElemLabels = elementLabels; type MirroredElemTypes = elementTypes } } =>
-                  val children = flatten(index, baseIndex, resultRow, session, decoderCache)(Type.of[elementLabels], Type.of[elementTypes]).reverse
+                  val children = flatten(index, baseIndex, resultRow, session, decoderCache, columnIndexes)(Type.of[elementLabels], Type.of[elementTypes]).reverse
                   decodeProduct[T](children, m)
 
                 case _ => report.throwError(s"Decoder for ${Format.TypeOf[T]} could not be summoned. It has no decoder and is not a recognized Product or Sum type.")

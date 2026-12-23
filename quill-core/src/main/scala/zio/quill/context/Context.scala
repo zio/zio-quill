@@ -67,22 +67,13 @@ trait Context[+Idiom <: zio.quill.idiom.Idiom, +Naming <: NamingStrategy]
    * order Quill doesn't control, are decoded by column name if both the context
    * and the `QueryMeta` support it, and by position otherwise.
    */
-  def queryExtractor[T](meta: QueryMeta[T], rawQueryColumns: Option[List[String]]): Extractor[T] =
-    (meta.extractFromColumns, rawQueryColumns) match {
-      case (Some(extractFromColumns), Some(names)) =>
-        // Resolve the names once per result set; JDBC passes the same ResultSet for every row.
-        var resolvedFor: AnyRef     = null
-        var extractor: Extractor[T] = null
-        (row: ResultRow, session: Session) => {
-          val current = row.asInstanceOf[AnyRef]
-          if (extractor == null || (resolvedFor ne current)) {
-            extractor = columnIndexes(row, names).map(extractFromColumns).getOrElse(meta.extract)
-            resolvedFor = current
-          }
-          extractor(row, session)
-        }
-      case _ => meta.extract
-    }
+  def queryExtractor[T](meta: QueryMeta[T], rawQueryColumns: => Option[List[String]]): Extractor[T] =
+    (for {
+      lookup <- rawQueryColumnLookup
+      decode <- meta.extractFromColumns
+      names  <- rawQueryColumns
+    } yield RawQueryExtractor[ResultRow, Session, T](names, lookup, decode))
+      .getOrElse(meta.extract)
 
   private def abbrevList[T](list: List[T]) =
     if (list.length > 10)

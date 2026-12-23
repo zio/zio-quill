@@ -40,7 +40,7 @@ object RawQueryColumns {
 
   private def requireDistinct(p: Quat.Product, columns: List[(List[String], String)]): Unit = {
     val clashes =
-      columns.map(_._2.toLowerCase).distinct.map(key => columns.filter(_._2.toLowerCase == key)).filter(_.size > 1)
+      columns.map(_._2).distinct.map(name => columns.filter(_._2.equalsIgnoreCase(name))).filter(_.size > 1).distinct
     if (clashes.nonEmpty)
       fail(
         s"Can't decode the raw query's result into ${p.name} by column name because several fields read the same column: " +
@@ -49,7 +49,7 @@ object RawQueryColumns {
   }
 
   // Mirrors SqlQueryApply: a transparent map `map(x => x)` around the infix keeps it top-level
-  private def topLevelInfix(ast: Ast): Option[Infix] =
+  private[quill] def topLevelInfix(ast: Ast): Option[Infix] =
     ast match {
       case Map(q, a, b) if a == b => topLevelInfix(q)
       case infix: Infix           => Some(infix)

@@ -19,9 +19,8 @@ trait RowContext {
   type Session
 
   /**
-   * The decoder indexes of the result columns with the given names, or `None`
-   * if this context can't look up result columns by name, in which case they
-   * are decoded by position.
+   * Resolves zero-based decoder indexes if the context supports named raw-query
+   * decoding.
    */
-  protected def columnIndexes(row: ResultRow, names: List[String]): Option[Array[Int]] = None
+  protected def rawQueryColumnLookup: Option[(ResultRow, List[String]) => Array[Int]] = None
 }

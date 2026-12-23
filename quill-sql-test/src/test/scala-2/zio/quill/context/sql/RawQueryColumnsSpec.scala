@@ -45,8 +45,8 @@ class RawQueryColumnsSpec extends Spec {
       }
       e.getMessage must include("firstName, first_name (`first_name`)")
     }
-    "at compile time for static queries" in {
-      """testContext.run(sql"SELECT * FROM couple".as[Query[Couple]])""" mustNot compile
+    "only when the context supports decoding by name" in {
+      testContext.run(sql"SELECT * FROM couple".as[Query[Couple]]).string mustEqual "SELECT * FROM couple"
     }
   }
 

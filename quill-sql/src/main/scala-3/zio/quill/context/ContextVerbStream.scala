@@ -48,7 +48,7 @@ trait ContextVerbStream[+Dialect <: zio.quill.idiom.Idiom, +Naming <: NamingStra
   self: Context[Dialect, Naming] =>
 
   // Must be lazy since idiom/naming are null (in some contexts) initially due to initialization order
-  private lazy val make = ContextOperation.Factory[Dialect, Naming, PrepareRow, ResultRow, Session, this.type](self.idiom, self.naming)
+  private lazy val make = ContextOperation.Factory[Dialect, Naming, PrepareRow, ResultRow, Session, this.type](self.idiom, self.naming, rawQueryColumnLookup)
 
   @targetName("streamQuery")
   inline def stream[T](inline quoted: Quoted[Query[T]]): StreamResult[T] = _streamInternal[T](quoted, None)

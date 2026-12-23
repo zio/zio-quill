@@ -76,9 +76,6 @@ trait ContextMacro extends Quotation {
           val (normalizedAst, statement, _) =
             idiom.translate(ast, topLevelQuat, ExecutionType.Static, idiomContext)(naming)
 
-          // Fails at compile time for raw queries whose result can't be decoded by column name
-          idiom.rawQueryColumns(normalizedAst)(naming)
-
           val (string, _) =
             ReifyStatement(
               idiom.liftingPlaceholder,
