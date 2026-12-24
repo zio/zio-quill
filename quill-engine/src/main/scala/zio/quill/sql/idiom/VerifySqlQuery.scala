@@ -131,11 +131,11 @@ object VerifySqlQuery {
           throw new IllegalArgumentException("Cannot use Option.forAll on a table or embedded case class")
         case op: OptionGetOrElse if op.quat.isInstanceOf[Quat.Product] =>
           throw new IllegalArgumentException("Cannot use Option.getOrElse on a table or embedded case class")
-        case op: OptionIsEmpty if op.quat.isInstanceOf[Quat.Product] =>
+        case op: OptionIsEmpty if op.ast.quat.isInstanceOf[Quat.Product] =>
           throw new IllegalArgumentException("Cannot use Option.isEmpty on a table or embedded case class")
-        case op: OptionNonEmpty if op.quat.isInstanceOf[Quat.Product] =>
+        case op: OptionNonEmpty if op.ast.quat.isInstanceOf[Quat.Product] =>
           throw new IllegalArgumentException("Cannot use Option.nonEmpty on a table or embedded case class")
-        case op: OptionIsDefined if op.quat.isInstanceOf[Quat.Product] =>
+        case op: OptionIsDefined if op.ast.quat.isInstanceOf[Quat.Product] =>
           throw new IllegalArgumentException("Cannot use Option.isDefined on a table or embedded case class")
         case op: OptionTableForall if op.quat.isInstanceOf[Quat.Product] =>
           throw new IllegalArgumentException("Cannot use Option.tableForAll on a table or embedded case class")
