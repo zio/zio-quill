@@ -4,7 +4,7 @@
 name: Auto-merge bot dependency PRs
 env: {}
 'on':
-  pull_request_target:
+  pull_request:
     types:
     - opened
     - reopened
@@ -44,7 +44,7 @@ jobs:
         app_id: ${{ secrets.APP_ID }}
         app_private_key: ${{ secrets.APP_PRIVATE_KEY }}
     - name: Merge bot PR once CI passes
-      if: ${{ github.event_name == 'pull_request_target' }}
+      if: ${{ github.event_name == 'pull_request' }}
       run: |
         set -euo pipefail
         protected=$(gh api "repos/$GH_REPO/branches/$BASE" \

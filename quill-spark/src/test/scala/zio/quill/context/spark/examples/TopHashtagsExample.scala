@@ -3,7 +3,7 @@ package zio.quill.context.spark
 import language.postfixOps
 import org.apache.spark.sql.SparkSession
 import org.apache.spark.sql.DataFrame
-import org.apache.spark.sql.functions.{count => fcount, _}
+import org.apache.spark.sql.functions.{count => fcount, quote => _, _}
 
 import zio.quill.QuillSparkContext._
 import org.apache.spark.rdd.RDD

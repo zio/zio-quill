@@ -824,6 +824,10 @@ trait Parsing extends ValueComputation with QuatMaking with MacroUtilBase {
     Parser[Operation] {
       case q"$a.contains[$t]($b)" if (is[DslQuery[Any]])(a) =>
         BinaryOperation(astParser(a), SetOperator.`contains`, astParser(b))
+      case unary(UnaryOperation(op, _: ScalarQueryLift | _: CaseClassQueryLift)) =>
+        c.fail(
+          s"`liftQuery(...).$op` is not supported. Check the collection outside of the quotation instead, e.g. `lift(values.$op)`."
+        )
       case unary(op) => op
     }
   }

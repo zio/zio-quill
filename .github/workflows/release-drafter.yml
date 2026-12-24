@@ -18,6 +18,7 @@ jobs:
     name: update_release_draft
     runs-on: ubuntu-latest
     continue-on-error: false
+    if: ${{ github.repository == 'zio/zio-quill' }}
     steps:
     - name: Update Release Draft
       uses: release-drafter/release-drafter@v7
