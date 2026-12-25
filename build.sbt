@@ -565,9 +565,9 @@ lazy val `quill-cassandra-pekko` =
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq(
-        ("org.apache.pekko" %% "pekko-bom"                  % "2.0.0").pomOnly(),
+        ("org.apache.pekko" %% "pekko-bom"                  % "2.1.0").pomOnly(),
         "org.apache.pekko"  %% "pekko-connectors-cassandra" % "2.0.0",
-        "org.apache.pekko"  %% "pekko-testkit"              % "2.0.0" % Test
+        "org.apache.pekko"  %% "pekko-testkit"              % "2.1.0" % Test
       )
     )
     .dependsOn(`quill-cassandra` % "compile->compile;test->test")
