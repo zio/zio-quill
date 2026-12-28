@@ -72,6 +72,18 @@ class SQLServerDialectSpec extends Spec {
           "SELECT CASE WHEN ? IS NULL THEN 1 ELSE 0 END FROM TestEntity4 t"
       }
     }
+    "nonEmpty on an optional boolean" in {
+      ctx.run(qr4.filter(t => lift(Option.empty[Boolean]).nonEmpty)).string mustEqual
+        "SELECT t.i FROM TestEntity4 t WHERE ? IS NOT NULL"
+      ctx.run(qr4.map(t => lift(Option.empty[Boolean]).nonEmpty)).string mustEqual
+        "SELECT CASE WHEN ? IS NOT NULL THEN 1 ELSE 0 END FROM TestEntity4 t"
+    }
+    "isDefined on an optional boolean" in {
+      ctx.run(qr4.filter(t => lift(Option.empty[Boolean]).isDefined)).string mustEqual
+        "SELECT t.i FROM TestEntity4 t WHERE ? IS NOT NULL"
+      ctx.run(qr4.map(t => lift(Option.empty[Boolean]).isDefined)).string mustEqual
+        "SELECT CASE WHEN ? IS NOT NULL THEN 1 ELSE 0 END FROM TestEntity4 t"
+    }
     "if" - {
       "simple booleans" in {
         val q = quote {

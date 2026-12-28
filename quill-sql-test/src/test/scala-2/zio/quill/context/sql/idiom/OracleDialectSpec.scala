@@ -8,6 +8,13 @@ class OracleDialectSpec extends Spec {
   val ctx = new SqlMirrorContext(OracleDialect, Literal) with TestEntities
   import ctx._
 
+  "isEmpty on an optional boolean" in {
+    ctx.run(qr4.filter(t => lift(Option.empty[Boolean]).isEmpty)).string mustEqual
+      "SELECT t.i FROM TestEntity4 t WHERE ? IS NULL"
+    ctx.run(qr4.map(t => lift(Option.empty[Boolean]).isEmpty)).string mustEqual
+      "SELECT CASE WHEN ? IS NULL THEN 1 ELSE 0 END FROM TestEntity4 t"
+  }
+
   "uses 'mod' function" in {
     ctx.run(qr1.map(t => t.i % 10)).string mustEqual
       "SELECT MOD(t.i, 10) FROM TestEntity t"
