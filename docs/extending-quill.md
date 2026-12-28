@@ -320,18 +320,21 @@ Note that can it be also used to provide mapping for element types of collection
 If the database type is not supported by Quill, it is possible to provide "raw" encoders and decoders:
 
 ```scala
+import zio.quill.context.jdbc.JdbcType
+
 trait UUIDEncodingExample {
   val jdbcContext: PostgresJdbcContext[Literal] // your context should go here
 
   import jdbcContext._
 
   implicit val uuidDecoder: Decoder[UUID] =
-    decoder((index, row) =>
+    decoder((index, row, session) =>
       UUID.fromString(row.getObject(index).toString)) // database-specific implementation
 
   implicit val uuidEncoder: Encoder[UUID] =
-    encoder(java.sql.Types.OTHER, (index, value, row) =>
-        row.setObject(index, value, java.sql.Types.OTHER)) // database-specific implementation
+    encoder(JdbcType(java.sql.Types.OTHER, Some("uuid"))) { (index, value, row) =>
+      row.setObject(index, value, java.sql.Types.OTHER) // database-specific implementation
+    }
 
   // Only for postgres
   implicit def arrayUUIDEncoder[Col <: Seq[UUID]]: Encoder[Col] = arrayRawEncoder[UUID, Col]("uuid")
