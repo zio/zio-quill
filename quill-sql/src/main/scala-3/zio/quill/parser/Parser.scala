@@ -754,12 +754,22 @@ class SetOperationsParser(val rootParse: Parser)(using Quotes, TranspileConfig)
 
   def attempt = {
     case '{ type t; type u >: `t`; ($q: Query[`t`]).nonEmpty } =>
-      UnaryOperation(SetOperator.`nonEmpty`, rootParse(q))
+      UnaryOperation(SetOperator.`nonEmpty`, parseNonLifted(q, "nonEmpty"))
     case '{ type t; type u >: `t`; ($q: Query[`t`]).isEmpty } =>
-      UnaryOperation(SetOperator.`isEmpty`, rootParse(q))
+      UnaryOperation(SetOperator.`isEmpty`, parseNonLifted(q, "isEmpty"))
     case '{ type t; type u >: `t`; ($q: Query[`t`]).contains[`u`]($b) } =>
       BinaryOperation(rootParse(q), SetOperator.`contains`, rootParse(b))
   }
+
+  private def parseNonLifted(q: Expr[_], op: String)(using History) =
+    rootParse(q) match {
+      case _: ScalarTag =>
+        report.throwError(
+          s"`liftQuery(...).$op` is not supported. Check the collection outside of the quotation instead, e.g. `lift(values.$op)`.",
+          q
+        )
+      case ast => ast
+    }
 
 } // end SetOperationsParser
 
