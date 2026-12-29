@@ -6,6 +6,7 @@ import zio.sbt.ZioSbtCiPlugin.{releaseJobs, CacheDependencies, Checkout, SetupJa
 import zio.sbt.githubactions.{Condition, Job, Step, Strategy}
 
 Global / onChangedBuildSource := ReloadOnSourceChanges
+Global / commands ++= CompileBenchmarks.commands(`quill-benchmarks`.jvm(scala3Version))
 
 inThisBuild(Databases.buildSettings)
 
@@ -173,6 +174,7 @@ def aggregateProject(id: String, modules: Seq[ProjectReference]): Project =
 def scala213(modules: Seq[ProjectMatrix]): Seq[ProjectReference] = modules.map(_.jvm(scala213Version))
 
 lazy val scala3Modules = Seq(
+  `quill-benchmarks`,
   `quill-engine`,
   `quill-util`,
   `quill-sql`,
@@ -359,6 +361,29 @@ lazy val `quill-jdbc` =
     .settings(jdbcTestingSettings *)
     .dependsOn(`quill-sql` % "compile->compile")
     .enablePlugins(MimaPlugin)
+
+lazy val `quill-benchmarks` =
+  projectMatrix
+    .scala3Row()
+    .enablePlugins(JmhPlugin)
+    .settings(aggregateSettings *)
+    .settings(
+      scalacOptions += "-release:17",
+      Test / scalacOptions += "-Werror",
+      // Compile the fixtures in CI and give JMH the same sources to compile at run time.
+      Compile / resourceDirectory := (Test / sourceDirectory).value / "scala-3",
+      // Keep precompiled fixtures off the benchmark classpath, including sbt 2's packaged test JAR.
+      Jmh / fullClasspath := {
+        val fixtures = (Test / exportedProducts).value.map(_.data.id).toSet
+        (Jmh / fullClasspath).value.filterNot(entry => fixtures(entry.data.id))
+      },
+      Jmh / fullClasspathAsJars := {
+        val fixtures = (Test / exportedProductJars).value.map(_.data.id).toSet
+        (Jmh / fullClasspathAsJars).value.filterNot(entry => fixtures(entry.data.id))
+      },
+      libraryDependencies += "org.scala-lang" %% "scala3-compiler" % scalaVersion.value
+    )
+    .dependsOn(`quill-jdbc` % "compile->compile")
 
 lazy val `quill-jdbc-test-h2` =
   projectMatrix
