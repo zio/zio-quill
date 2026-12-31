@@ -502,7 +502,7 @@ lazy val `quill-caliban` =
     .settings(
       Test / fork := true,
       libraryDependencies ++= Seq(
-        "com.github.ghostdogpr" %% "caliban-quick"          % "3.3.0",
+        "com.github.ghostdogpr" %% "caliban-quick"          % "3.3.1",
         "org.scalatest"         %% "scalatest-mustmatchers" % "3.2.20"  % Test,
         "org.postgresql"         % "postgresql"             % "42.7.15" % Test
       )
