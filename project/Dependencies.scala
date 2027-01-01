@@ -2,7 +2,7 @@ import sbt.*
 import sbt.Keys.*
 
 object Version {
-  val zio = "2.1.28"
+  val zio = "2.2.0"
 }
 
 sealed trait ExcludeTests
