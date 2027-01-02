@@ -435,8 +435,8 @@ lazy val `quill-doobie` =
     .settings(jdbcTestingSettings *)
     .settings(
       libraryDependencies ++= Seq(
-        "org.typelevel" %% "doobie-core"     % "1.0.0-RC14",
-        "org.typelevel" %% "doobie-postgres" % "1.0.0-RC14" % Test
+        "org.typelevel" %% "doobie-core"     % "1.0.0",
+        "org.typelevel" %% "doobie-postgres" % "1.0.0" % Test
       )
     )
     .dependsOn(`quill-jdbc` % "compile->compile")
